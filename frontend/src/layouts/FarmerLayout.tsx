@@ -5,6 +5,7 @@ import DashboardSidebar from "@/components/DashboardSidebar";
 import { LayoutDashboard, Package, ShoppingCart, PlusCircle, BarChart3, User, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
+import ThemeToggle from "@/components/ThemeToggle";
 
 const farmerMenu = [
   { title: "Dashboard", url: "/farmer", icon: LayoutDashboard },
@@ -53,6 +54,7 @@ export default function FarmerLayout() {
               <span className="hidden max-w-[12rem] truncate text-sm text-muted-foreground md:inline">
                 {displayName}
               </span>
+              <ThemeToggle className="h-9 w-9" />
               <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Logout">
                 <LogOut className="h-4 w-4 sm:mr-1" />
                 <span className="hidden sm:inline">Logout</span>

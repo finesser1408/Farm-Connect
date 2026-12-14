@@ -44,6 +44,30 @@ export type AddCartItemInput = Omit<CartItem, "quantity"> & {
   quantity?: number;
 };
 
+export interface AddCartItemResult {
+  success: boolean;
+  error?: string;
+}
+
+function extractCartErrorMessage(error: unknown): string {
+  if (error && typeof error === "object") {
+    const maybeAxios = error as {
+      response?: { data?: { detail?: unknown; message?: unknown; error?: unknown } };
+      message?: unknown;
+    };
+    const data = maybeAxios.response?.data;
+    if (data) {
+      if (typeof data.detail === "string" && data.detail.trim()) return data.detail.trim();
+      if (typeof data.message === "string" && data.message.trim()) return data.message.trim();
+      if (typeof data.error === "string" && data.error.trim()) return data.error.trim();
+    }
+    if (typeof maybeAxios.message === "string" && maybeAxios.message.trim()) {
+      return maybeAxios.message.trim();
+    }
+  }
+  return "Could not add item to cart. Please try again.";
+}
+
 interface ApiCartProduct {
   id: number;
   slug?: string;
@@ -74,7 +98,10 @@ interface ApiCart {
 interface CartContextType {
   items: CartItem[];
   isLoading?: boolean;
-  addItem: (item: AddCartItemInput, explicitQuantity?: number) => void;
+  addItem: (
+    item: AddCartItemInput,
+    explicitQuantity?: number,
+  ) => Promise<AddCartItemResult> | void;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   syncCart: (items?: CartItem[]) => Promise<void>;
@@ -223,12 +250,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             await apiClient.delete(`/cart/items/${item.product.id}/`);
           }
         }
+        let firstPatchError: unknown = null;
         for (const item of latestDesired) {
           if (!item.validationError) {
             try {
               await apiClient.patch(`/cart/items/${item.id}/`, { quantity: item.quantity });
             } catch (patchError) {
               console.warn(`Could not sync cart item ${item.id}`, patchError);
+              if (!firstPatchError) {
+                firstPatchError = patchError;
+              }
             }
           }
         }
@@ -244,6 +275,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         }
 
         commitItemsState(mergedServerItems);
+        if (firstPatchError) {
+          throw firstPatchError;
+        }
       });
 
       syncQueue.current = operation.catch((error) => {
@@ -317,36 +351,63 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addItem = useCallback(
-    (item: AddCartItemInput, explicitQuantity?: number) => {
+    (item: AddCartItemInput, explicitQuantity?: number): Promise<AddCartItemResult> => {
       const rawAddQty =
         explicitQuantity ?? item.quantity ?? item.min_order_quantity ?? 1;
       const qtyToAdd = roundQuantityHundredths(Number(rawAddQty));
-      if (!Number.isFinite(qtyToAdd) || qtyToAdd <= 0) return;
+      if (!Number.isFinite(qtyToAdd) || qtyToAdd <= 0) {
+        return Promise.resolve({ success: false, error: "Please enter a valid quantity." });
+      }
 
-      applyItemsMutation((currentItems) => {
-        const existing = currentItems.find((current) => current.id === item.id);
-        if (existing) {
-          const nextQuantity = roundQuantityHundredths(existing.quantity + qtyToAdd);
-          return currentItems.map((current) =>
-            current.id === item.id
-              ? {
-                  ...current,
-                  ...item,
-                  quantity: nextQuantity,
-                }
-              : current,
-          );
-        }
-        return [
-          ...currentItems,
-          {
-            ...item,
-            quantity: qtyToAdd,
-          },
-        ];
-      });
+      const previousItems = itemsRef.current;
+      const existing = previousItems.find((current) => current.id === item.id);
+      const nextItems = (
+        existing
+          ? previousItems.map((current) =>
+              current.id === item.id
+                ? {
+                    ...current,
+                    ...item,
+                    quantity: roundQuantityHundredths(existing.quantity + qtyToAdd),
+                  }
+                : current,
+            )
+          : [
+              ...previousItems,
+              {
+                ...item,
+                quantity: qtyToAdd,
+              },
+            ]
+      ).map(enrichCartItemValidation);
+
+      const addedItem = nextItems.find((entry) => entry.id === item.id);
+      if (addedItem?.validationError) {
+        return Promise.resolve({ success: false, error: addedItem.validationError });
+      }
+
+      commitItemsState(nextItems);
+      if (user) {
+        return syncCart(nextItems)
+          .then(() => ({ success: true }))
+          .catch((error: unknown) => ({
+            success: false,
+            error: extractCartErrorMessage(error),
+          }));
+      }
+
+      try {
+        localStorage.setItem(GUEST_CART_KEY, JSON.stringify(nextItems));
+        return Promise.resolve({ success: true });
+      } catch (error) {
+        commitItemsState(previousItems);
+        return Promise.resolve({
+          success: false,
+          error: extractCartErrorMessage(error),
+        });
+      }
     },
-    [applyItemsMutation],
+    [commitItemsState, syncCart, user],
   );
 
   const removeItem = useCallback(

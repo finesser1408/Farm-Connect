@@ -6,23 +6,28 @@
 
 @layer base {
   :root {
-    --background: 40 33% 96%;
-    --foreground: 30 10% 15%;
+    --background: 40 28% 97%;
+    --foreground: 30 12% 13%;
 
-    --card: 40 30% 98%;
-    --card-foreground: 30 10% 15%;
+    --card: 40 33% 99%;
+    --card-foreground: 30 12% 13%;
 
-    --popover: 40 30% 98%;
-    --popover-foreground: 30 10% 15%;
+    --elevated: 40 22% 94%;
 
-    --primary: 142 40% 28%;
-    --primary-foreground: 40 33% 96%;
+    --popover: 40 33% 99%;
+    --popover-foreground: 30 12% 13%;
 
-    --secondary: 30 30% 40%;
-    --secondary-foreground: 40 33% 96%;
+    --brand-green: 146 38% 25%;
+    --brand-green-foreground: 40 33% 98%;
 
-    --muted: 40 20% 90%;
-    --muted-foreground: 30 10% 45%;
+    --primary: 146 38% 25%;
+    --primary-foreground: 40 33% 98%;
+
+    --secondary: 140 16% 88%;
+    --secondary-foreground: 146 32% 20%;
+
+    --muted: 40 18% 91%;
+    --muted-foreground: 30 8% 38%;
 
     --accent: 45 60% 55%;
     --accent-foreground: 30 10% 15%;
@@ -30,9 +35,14 @@
     --destructive: 0 72% 50%;
     --destructive-foreground: 40 33% 96%;
 
-    --border: 35 20% 85%;
-    --input: 35 20% 85%;
-    --ring: 142 40% 28%;
+    --border: 36 16% 84%;
+    --input: 36 16% 80%;
+    --ring: 146 38% 25%;
+
+    --footer: 150 22% 14%;
+    --footer-foreground: 40 20% 93%;
+    --footer-muted: 145 10% 72%;
+    --footer-border: 150 16% 22%;
 
     --radius: 0.75rem;
 
@@ -50,17 +60,79 @@
     --success-foreground: 40 33% 96%;
     --warning: 35 80% 55%;
     --warning-foreground: 30 10% 15%;
-    --hero-gradient: linear-gradient(135deg, hsl(142 40% 28%), hsl(142 35% 22%));
-    --card-shadow: 0 4px 20px -4px hsl(30 10% 15% / 0.08);
-    --card-shadow-hover: 0 8px 30px -4px hsl(30 10% 15% / 0.15);
+    --hero-gradient: linear-gradient(135deg, hsl(146 38% 25%), hsl(150 28% 18%));
+    --card-shadow: 0 4px 20px -4px hsl(30 12% 13% / 0.07);
+    --card-shadow-hover: 0 8px 30px -4px hsl(30 12% 13% / 0.14);
 
     /* Fonts */
     --font-sans: 'DM Sans', sans-serif;
     --font-display: 'DM Serif Display', serif;
   }
+
+  .dark {
+    --background: 150 12% 8%;
+    --foreground: 40 18% 93%;
+
+    --card: 150 11% 12%;
+    --card-foreground: 40 18% 93%;
+
+    --elevated: 150 10% 16%;
+
+    --popover: 150 11% 12%;
+    --popover-foreground: 40 18% 93%;
+
+    --brand-green: 146 38% 25%;
+    --brand-green-foreground: 40 33% 98%;
+
+    --primary: 145 28% 64%;
+    --primary-foreground: 150 28% 7%;
+
+    --secondary: 148 16% 20%;
+    --secondary-foreground: 140 22% 88%;
+
+    --muted: 150 10% 17%;
+    --muted-foreground: 40 10% 70%;
+
+    --accent: 45 55% 50%;
+    --accent-foreground: 30 15% 10%;
+
+    --destructive: 0 65% 48%;
+    --destructive-foreground: 40 33% 98%;
+
+    --border: 150 10% 23%;
+    --input: 150 10% 26%;
+    --ring: 145 28% 64%;
+
+    --footer: 150 14% 6%;
+    --footer-foreground: 40 18% 92%;
+    --footer-muted: 145 10% 68%;
+    --footer-border: 150 12% 16%;
+
+    --sidebar-background: 150 18% 10%;
+    --sidebar-foreground: 40 20% 93%;
+    --sidebar-primary: 45 55% 50%;
+    --sidebar-primary-foreground: 30 15% 10%;
+    --sidebar-accent: 142 24% 18%;
+    --sidebar-accent-foreground: 40 20% 93%;
+    --sidebar-border: 150 14% 20%;
+    --sidebar-ring: 45 55% 50%;
+
+    /* Custom tokens */
+    --success: 142 50% 42%;
+    --success-foreground: 150 25% 8%;
+    --warning: 35 80% 52%;
+    --warning-foreground: 30 15% 10%;
+    --hero-gradient: linear-gradient(135deg, hsl(146 32% 16%), hsl(150 20% 10%));
+    --card-shadow: 0 4px 20px -4px hsl(0 0% 0% / 0.35);
+    --card-shadow-hover: 0 8px 30px -4px hsl(0 0% 0% / 0.5);
+  }
 }
 
 @layer base {
+  html.dark {
+    color-scheme: dark;
+  }
+
   * {
     @apply border-border;
   }

@@ -5,6 +5,7 @@ import DashboardSidebar from "@/components/DashboardSidebar";
 import { LayoutDashboard, Users, Sprout, Package, MessageSquare, ShoppingCart, BarChart3, Settings, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
+import ThemeToggle from "@/components/ThemeToggle";
 
 const adminMenu = [
   { title: "Dashboard", url: "/admin", icon: LayoutDashboard },
@@ -51,6 +52,7 @@ export default function AdminLayout() {
               <span className="hidden max-w-[12rem] truncate text-sm text-muted-foreground md:inline">
                 {displayName}
               </span>
+              <ThemeToggle className="h-9 w-9" />
               <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Logout">
                 <LogOut className="h-4 w-4 sm:mr-1" />
                 <span className="hidden sm:inline">Logout</span>

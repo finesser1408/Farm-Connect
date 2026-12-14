@@ -364,4 +364,80 @@ describe("Interactive Shop by Category section", () => {
     fireEvent.click(screen.getByRole("button", { name: /Shop Madomasi/i }));
     expect(await screen.findByText("Product Details Destination")).toBeInTheDocument();
   });
+
+  it("uses theme-aware surfaces, readable text tokens, ring offsets, and consistent brand-green controls across category cards and expanded panel", async () => {
+    vi.mocked(productService.getProducts).mockResolvedValue(vegetableProducts);
+
+    renderSection();
+
+    // Section heading and subtitle use semantic text tokens (never text-gray-900/500)
+    const heading = screen.getByRole("heading", { name: /Shop by Category/i });
+    expect(heading).toHaveClass("text-foreground");
+    expect(heading.className).not.toContain("text-gray-900");
+
+    const subtitle = screen.getByText(/Explore our curated selection of farm-fresh products/i);
+    expect(subtitle).toHaveClass("text-muted-foreground");
+
+    // Category button uses ring-offset-background and semantic bg-primary pill when selected
+    const vegetablesBtn = screen.getByRole("button", { name: /Vegetables/i });
+    expect(vegetablesBtn).toHaveClass("focus-visible:ring-ring", "focus-visible:ring-offset-background");
+
+    fireEvent.click(vegetablesBtn);
+    expect(await screen.findByText("Madomasi")).toBeInTheDocument();
+    expect(vegetablesBtn.innerHTML).toContain("bg-brand-green text-brand-green-foreground");
+    expect(vegetablesBtn.innerHTML).not.toContain("bg-green-600");
+
+    // Expanded panel uses semantic bg-card and border-border (never hardcoded bg-white)
+    const expandedPanel = document.getElementById("expanded-category-products") as HTMLElement;
+    expect(expandedPanel).toHaveClass("bg-card", "border-border");
+    expect(expandedPanel.className).not.toContain("bg-white");
+
+    // Carousel controls and product card accents avoid hardcoded green-700/green-200
+    const prevBtn = screen.getByRole("button", { name: "Previous product" });
+    expect(prevBtn).toHaveClass("border-border", "text-foreground");
+    expect(prevBtn.className).not.toContain("border-green-200");
+
+    const productBtn = screen.getByRole("button", { name: /Madomasi/i });
+    expect(productBtn).toHaveClass("bg-card", "border-border", "focus-visible:ring-offset-background");
+    expect(productBtn.innerHTML).not.toContain("text-green-700");
+    expect(productBtn.innerHTML).toContain("text-primary");
+  });
+
+  it("renders theme-aware empty and error states inside the expanded category panel", async () => {
+    vi.mocked(productService.getProducts).mockResolvedValueOnce([]);
+    renderSection();
+
+    fireEvent.click(screen.getByRole("button", { name: /Vegetables/i }));
+    const emptyText = await screen.findByText(/No products available in Vegetables yet/i);
+    expect(emptyText).toHaveClass("text-foreground");
+    const emptyBox = emptyText.closest("div") as HTMLElement;
+    expect(emptyBox).toHaveClass("bg-elevated", "border-border");
+    expect(emptyBox.className).not.toContain("bg-gray-50");
+
+    // Switch category to trigger error state
+    vi.mocked(productService.getProducts).mockRejectedValueOnce(new Error("Network error"));
+    fireEvent.click(screen.getByRole("button", { name: /Fruits/i }));
+    const errorAlert = await screen.findByRole("alert");
+    expect(errorAlert).toHaveClass("bg-destructive/10", "border-destructive/30");
+    expect(errorAlert.className).not.toContain("bg-red-50");
+  });
+
+  it("renders CategoryProductPreviewModal with semantic card surface and consistent brand-green Shop CTA", async () => {
+    vi.mocked(productService.getProducts).mockResolvedValue(vegetableProducts);
+
+    renderSection();
+
+    fireEvent.click(screen.getByRole("button", { name: /Vegetables/i }));
+    expect(await screen.findByText("Madomasi")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Madomasi/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveClass("bg-card", "text-card-foreground", "border-border");
+    expect(dialog.innerHTML).not.toContain("text-green-600");
+    expect(dialog.innerHTML).not.toContain("text-green-700");
+
+    const shopBtn = screen.getByRole("button", { name: /Shop Madomasi/i });
+    expect(shopBtn).toHaveClass("bg-brand-green", "text-brand-green-foreground");
+    expect(shopBtn.className).not.toContain("bg-green-600");
+  });
 });

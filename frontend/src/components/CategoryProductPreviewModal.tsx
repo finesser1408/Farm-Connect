@@ -47,7 +47,7 @@ export default function CategoryProductPreviewModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg overflow-hidden p-0 sm:rounded-2xl">
+      <DialogContent className="max-w-lg overflow-hidden border-border bg-card p-0 text-card-foreground sm:rounded-2xl">
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
           <img
             src={imageUrl}
@@ -63,7 +63,7 @@ export default function CategoryProductPreviewModal({
 
         <div className="space-y-4 p-6">
           <DialogHeader className="space-y-1 text-left">
-            <span className="text-xs font-semibold uppercase tracking-wider text-green-600">
+            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
               {categoryLabel}
             </span>
             <DialogTitle className="font-display text-2xl font-bold text-foreground">
@@ -76,15 +76,15 @@ export default function CategoryProductPreviewModal({
 
           <div className="space-y-2 text-sm text-muted-foreground">
             <div className="flex items-center gap-2">
-              <UserRound className="h-4 w-4 shrink-0 text-green-600" />
+              <UserRound className="h-4 w-4 shrink-0 text-primary" />
               <span>Farmer: {farmerName}</span>
             </div>
             <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 shrink-0 text-green-600" />
+              <MapPin className="h-4 w-4 shrink-0 text-primary" />
               <span>{farmerLocation}</span>
             </div>
             {distanceLabel && (
-              <div className="flex items-center gap-2 text-xs text-green-700">
+              <div className="flex items-center gap-2 text-xs text-primary">
                 <Navigation className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {distanceLabel} from {customerTown}
@@ -122,7 +122,7 @@ export default function CategoryProductPreviewModal({
               onClick={() => onOpenChange(false)}
               className="w-full sm:w-auto"
             >
-              <Button className="w-full gap-2 bg-green-600 text-white hover:bg-green-700 sm:w-auto">
+              <Button className="w-full gap-2 sm:w-auto">
                 <ShoppingBag className="h-4 w-4" />
                 Shop {product.name}
               </Button>

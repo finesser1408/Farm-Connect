@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ShoppingCart, Search, Menu, X, Leaf, User, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ThemeToggle from "@/components/ThemeToggle";
 import { useCart } from "@/lib/cart-context";
 import { useAuth } from "@/lib/auth-context";
 import { useState } from "react";
@@ -24,6 +25,7 @@ export default function Navbar() {
           <Link to="/" className="text-sm font-medium text-foreground/80 transition-colors hover:text-primary">Home</Link>
           <Link to="/marketplace" className="text-sm font-medium text-foreground/80 transition-colors hover:text-primary">Marketplace</Link>
           <Link to="/cart" className="text-sm font-medium text-foreground/80 transition-colors hover:text-primary">Cart</Link>
+          <Link to="/about" className="text-sm font-medium text-foreground/80 transition-colors hover:text-primary">About Us</Link>
         </nav>
 
         {/* Actions */}
@@ -37,16 +39,17 @@ export default function Navbar() {
             <Button variant="ghost" size="icon" className="text-foreground/70 hover:text-primary">
               <ShoppingCart className="h-5 w-5" />
               {totalItems > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-green text-[10px] font-bold text-brand-green-foreground">
                   {totalItems}
                 </span>
               )}
             </Button>
           </Link>
+          <ThemeToggle />
           {user ? (
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-1.5">
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-green text-brand-green-foreground text-xs font-medium">
                   {(user.first_name || user.username || "U").charAt(0).toUpperCase()}
                 </div>
                 <span className="hidden text-sm font-medium text-foreground sm:block">
@@ -83,6 +86,7 @@ export default function Navbar() {
             <Link to="/" onClick={() => setMobileOpen(false)} className="rounded-md px-3 py-2 text-sm font-medium hover:bg-muted">Home</Link>
             <Link to="/marketplace" onClick={() => setMobileOpen(false)} className="rounded-md px-3 py-2 text-sm font-medium hover:bg-muted">Marketplace</Link>
             <Link to="/cart" onClick={() => setMobileOpen(false)} className="rounded-md px-3 py-2 text-sm font-medium hover:bg-muted">Cart</Link>
+            <Link to="/about" onClick={() => setMobileOpen(false)} className="rounded-md px-3 py-2 text-sm font-medium hover:bg-muted">About Us</Link>
             {user ? (
               <>
                 <Link 

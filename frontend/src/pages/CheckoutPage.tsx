@@ -182,7 +182,7 @@ export default function CheckoutPage() {
               <div
                 className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold transition-colors ${
                   step >= s.id
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-brand-green text-brand-green-foreground"
                     : "bg-muted text-muted-foreground"
                 }`}
               >

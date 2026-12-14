@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import {
+  Loader2,
   ShoppingCart,
   MapPin,
   UserRound,
@@ -12,6 +13,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ToastAction } from "@/components/ui/toast";
+import { useToast } from "@/hooks/use-toast";
 import { useCart } from "@/lib/cart-context";
 import { useAuth } from "@/lib/auth-context";
 import { getImageUrl } from "@/lib/api-client";
@@ -37,8 +40,11 @@ export default function ProductDetails() {
   const navigate = useNavigate();
   const { addItem } = useCart();
   const { user } = useAuth();
+  const { toast } = useToast();
   const [qtyInput, setQtyInput] = useState("1");
   const [qtyError, setQtyError] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const isAddingRef = useRef(false);
   const [activeTab, setActiveTab] = useState<"description" | "reviews">("description");
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
 
@@ -137,7 +143,8 @@ export default function ProductDetails() {
     setQtyInput(formatQuantityNumber(isContinuous ? nextVal : Math.round(nextVal)));
   };
 
-  const handleAdd = (redirectToCart = false) => {
+  const handleAdd = async (redirectToCart = false) => {
+    if (isAddingRef.current) return;
     const validationErr = validateCustomerOrderQuantity({
       rawQuantity: qtyInput,
       unit: product.unit,
@@ -153,25 +160,60 @@ export default function ProductDetails() {
 
     setQtyError(null);
     const finalQty = roundQuantityHundredths(Number(qtyInput));
-    addItem({
-      id: String(product.id),
-      slug: product.slug,
-      name: product.name,
-      price: parseFloat(product.price),
-      image: product.image || "",
-      farmer: product.farmer_name,
-      unit: product.unit ?? null,
-      unit_description: product.unit_description ?? "",
-      formatted_unit: unitDisplay,
-      is_countable_unit: product.is_countable_unit ?? !isContinuous,
-      min_order_quantity: minOrderQty,
-      stock: stockNum,
-      is_available: product.is_available,
-      quantity: finalQty,
-    });
+    isAddingRef.current = true;
+    setIsAdding(true);
+    try {
+      const result = await addItem({
+        id: String(product.id),
+        slug: product.slug,
+        name: product.name,
+        price: parseFloat(product.price),
+        image: product.image || "",
+        farmer: product.farmer_name,
+        unit: product.unit ?? null,
+        unit_description: product.unit_description ?? "",
+        formatted_unit: unitDisplay,
+        is_countable_unit: product.is_countable_unit ?? !isContinuous,
+        min_order_quantity: minOrderQty,
+        stock: stockNum,
+        is_available: product.is_available,
+        quantity: finalQty,
+      });
 
-    if (redirectToCart) {
-      navigate("/cart");
+      if (result && !result.success) {
+        toast({
+          variant: "destructive",
+          title: "Could not add to cart",
+          description: result.error || `Could not add ${product.name} to your cart.`,
+        });
+        return;
+      }
+
+      toast({
+        title: "Added to cart",
+        description: `${product.name} has been added to your cart.`,
+        action: (
+          <ToastAction altText="View Cart" onClick={() => navigate("/cart")}>
+            View Cart
+          </ToastAction>
+        ),
+      });
+
+      if (redirectToCart) {
+        navigate("/cart");
+      }
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Could not add to cart",
+        description:
+          error instanceof Error && error.message
+            ? error.message
+            : `Could not add ${product.name} to your cart.`,
+      });
+    } finally {
+      isAddingRef.current = false;
+      setIsAdding(false);
     }
   };
 
@@ -333,16 +375,24 @@ export default function ProductDetails() {
                 size="lg"
                 className="flex-1 gap-2"
                 onClick={() => handleAdd(false)}
-                disabled={product.is_available === false || stockNum <= 0}
+                disabled={product.is_available === false || stockNum <= 0 || isAdding}
               >
-                <ShoppingCart className="h-4 w-4" /> Add to Cart
+                {isAdding ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Adding...
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart className="h-4 w-4" /> Add to Cart
+                  </>
+                )}
               </Button>
               <Button
                 size="lg"
                 variant="secondary"
                 className="flex-1"
                 onClick={() => handleAdd(true)}
-                disabled={product.is_available === false || stockNum <= 0}
+                disabled={product.is_available === false || stockNum <= 0 || isAdding}
               >
                 Buy Now
               </Button>

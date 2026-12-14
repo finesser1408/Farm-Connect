@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { ThemeProvider } from "next-themes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -47,59 +48,67 @@ const About = lazy(() => import("./pages/About"));
 const queryClient = new QueryClient();
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <AuthProvider>
-        <CartProvider>
-          <ProductProvider>
-          <Toaster />
-          <Sonner />
-          <BrowserRouter>
-            <Suspense fallback={<PageLoader />}>
-              <Routes>
-                <Route path="/" element={<Index />} />
-                <Route path="/marketplace" element={<Marketplace />} />
-                <Route path="/product/:id" element={<ProductDetails />} />
-                <Route path="/cart" element={<CartPage />} />
-                <Route path="/checkout" element={<RoleProtectedRoute role="customer"><CheckoutPage /></RoleProtectedRoute>} />
-                <Route path="/order-success" element={<OrderSuccessPage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-                <Route path="/password-reset" element={<PasswordResetRequestPage />} />
-                <Route path="/password-reset/confirm/:uidb64/:token" element={<PasswordResetConfirmPage />} />
-                <Route path="/about" element={<About />} />
-                <Route path="/customer" element={<RoleProtectedRoute role="customer" />}>
-                  <Route index element={<CustomerDashboard />} />
-                  <Route path="orders" element={<CustomerOrders />} />
-                  <Route path="orders/:orderId" element={<OrderTracking />} />
-                </Route>
-                <Route path="/farmer" element={<RoleProtectedRoute role="farmer"><FarmerLayout /></RoleProtectedRoute>}>
-                  <Route index element={<FarmerDashboard />} />
-                  <Route path="products" element={<FarmerProducts />} />
-                  <Route path="products/new" element={<AddProduct />} />
-                  <Route path="orders" element={<FarmerOrders />} />
-                  <Route path="analytics" element={<FarmerAnalytics />} />
-                  <Route path="profile" element={<FarmerProfile />} />
-                </Route>
-                <Route path="/admin" element={<RoleProtectedRoute role="admin"><AdminLayout /></RoleProtectedRoute>}>
-                  <Route index element={<AdminDashboard />} />
-                  <Route path="users" element={<AdminUsers />} />
-                  <Route path="farmers" element={<AdminFarmers />} />
-                  <Route path="products" element={<AdminProducts />} />
-                  <Route path="reviews" element={<AdminReviews />} />
-                  <Route path="orders" element={<AdminOrders />} />
-                  <Route path="reports" element={<AdminReports />} />
-                  <Route path="settings" element={<AdminSettings />} />
-                </Route>
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </Suspense>
-          </BrowserRouter>
-          </ProductProvider>
-        </CartProvider>
-      </AuthProvider>
-    </TooltipProvider>
-  </QueryClientProvider>
+  <ThemeProvider
+    attribute="class"
+    defaultTheme="system"
+    enableSystem
+    storageKey="farmconnect-theme"
+    enableColorScheme
+  >
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <AuthProvider>
+          <CartProvider>
+            <ProductProvider>
+            <Toaster />
+            <Sonner />
+            <BrowserRouter>
+              <Suspense fallback={<PageLoader />}>
+                <Routes>
+                  <Route path="/" element={<Index />} />
+                  <Route path="/marketplace" element={<Marketplace />} />
+                  <Route path="/product/:id" element={<ProductDetails />} />
+                  <Route path="/cart" element={<CartPage />} />
+                  <Route path="/checkout" element={<RoleProtectedRoute role="customer"><CheckoutPage /></RoleProtectedRoute>} />
+                  <Route path="/order-success" element={<OrderSuccessPage />} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/password-reset" element={<PasswordResetRequestPage />} />
+                  <Route path="/password-reset/confirm/:uidb64/:token" element={<PasswordResetConfirmPage />} />
+                  <Route path="/about" element={<About />} />
+                  <Route path="/customer" element={<RoleProtectedRoute role="customer" />}>
+                    <Route index element={<CustomerDashboard />} />
+                    <Route path="orders" element={<CustomerOrders />} />
+                    <Route path="orders/:orderId" element={<OrderTracking />} />
+                  </Route>
+                  <Route path="/farmer" element={<RoleProtectedRoute role="farmer"><FarmerLayout /></RoleProtectedRoute>}>
+                    <Route index element={<FarmerDashboard />} />
+                    <Route path="products" element={<FarmerProducts />} />
+                    <Route path="products/new" element={<AddProduct />} />
+                    <Route path="orders" element={<FarmerOrders />} />
+                    <Route path="analytics" element={<FarmerAnalytics />} />
+                    <Route path="profile" element={<FarmerProfile />} />
+                  </Route>
+                  <Route path="/admin" element={<RoleProtectedRoute role="admin"><AdminLayout /></RoleProtectedRoute>}>
+                    <Route index element={<AdminDashboard />} />
+                    <Route path="users" element={<AdminUsers />} />
+                    <Route path="farmers" element={<AdminFarmers />} />
+                    <Route path="products" element={<AdminProducts />} />
+                    <Route path="reviews" element={<AdminReviews />} />
+                    <Route path="orders" element={<AdminOrders />} />
+                    <Route path="reports" element={<AdminReports />} />
+                    <Route path="settings" element={<AdminSettings />} />
+                  </Route>
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </Suspense>
+            </BrowserRouter>
+            </ProductProvider>
+          </CartProvider>
+        </AuthProvider>
+      </TooltipProvider>
+    </QueryClientProvider>
+  </ThemeProvider>
 );
 
 export default App;

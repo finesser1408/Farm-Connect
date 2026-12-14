@@ -52,9 +52,21 @@ const categoryImages: Record<string, string> = {
 
 // Features with descriptions and icons
 const features = [
-  { icon: Leaf, title: "100% Organic", desc: "Certified chemical-free produce from sustainable farms" },
-  { icon: Truck, title: "Farm to Door", desc: "Freshly harvested and delivered within 24 hours" },
-  { icon: Shield, title: "Quality Assured", desc: "Every product hand-selected for premium freshness" },
+  {
+    icon: Leaf,
+    title: "Direct from Farmers",
+    desc: "Browse farm produce listed directly by local farmers and agricultural producers",
+  },
+  {
+    icon: Truck,
+    title: "Simple Online Ordering",
+    desc: "Shop by category, compare clear unit prices, and track your order status",
+  },
+  {
+    icon: Shield,
+    title: "Transparent Listings",
+    desc: "View farmer details, locations, and available stock before you order",
+  },
 ];
 
 const heroCollageImages = [
@@ -284,7 +296,7 @@ const Index = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-white to-gray-50/50">
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-background to-muted/30">
       <Navbar />
 
       {/* ========== HOMEPAGE HERO ========== */}
@@ -366,17 +378,17 @@ const Index = () => {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.1 }}
-                className="group relative overflow-hidden rounded-2xl bg-white p-6 shadow-lg shadow-gray-200/50 hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
+                className="group relative overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-card-hover"
               >
                 {/* Gradient accent bar */}
                 <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-green-400 to-emerald-500" />
                 <div className="flex items-start gap-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-green-50 to-emerald-50 text-green-600 group-hover:scale-110 transition-transform duration-300">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform duration-300">
                     <f.icon className="h-6 w-6" />
                   </div>
                   <div>
-                    <h3 className="font-display font-semibold text-gray-900">{f.title}</h3>
-                    <p className="text-sm text-gray-500 leading-relaxed mt-0.5">{f.desc}</p>
+                    <h3 className="font-display font-semibold text-foreground">{f.title}</h3>
+                    <p className="text-sm text-muted-foreground leading-relaxed mt-0.5">{f.desc}</p>
                   </div>
                 </div>
               </motion.div>
@@ -394,7 +406,7 @@ const Index = () => {
       />
 
       {/* ========== FEATURED PRODUCTS - Enhanced ========== */}
-      <section className="bg-gray-50/80 py-20">
+      <section className="bg-muted/40 py-20">
         <div className="container">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -403,15 +415,15 @@ const Index = () => {
             className="mb-12 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center"
           >
             <div>
-              <span className="text-sm font-semibold text-green-600 uppercase tracking-wider">Collection</span>
-              <h2 className="mt-1 font-display text-3xl font-bold text-gray-900">
-                Featured <span className="text-green-600">Products</span>
+              <span className="text-sm font-semibold text-primary uppercase tracking-wider">Collection</span>
+              <h2 className="mt-1 font-display text-3xl font-bold text-foreground">
+                Featured <span className="text-primary">Products</span>
               </h2>
             </div>
             <Link to="/marketplace">
               <Button 
                 variant="ghost" 
-                className="group gap-1 text-green-600 hover:text-green-700 hover:bg-green-50"
+                className="group gap-1 text-primary hover:text-primary hover:bg-primary/10"
               >
                 View All Products
                 <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
@@ -443,7 +455,7 @@ const Index = () => {
       </section>
 
       {/* ========== TESTIMONIALS SECTION ========== */}
-      <section className="py-20 bg-white">
+      <section className="bg-background py-20">
         <div className="container">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -451,9 +463,9 @@ const Index = () => {
             viewport={{ once: true }}
             className="mb-12 text-center"
           >
-            <span className="text-sm font-semibold text-green-600 uppercase tracking-wider">Testimonials</span>
-            <h2 className="mt-2 font-display text-3xl font-bold text-gray-900">
-              What Our <span className="text-green-600">Customers Say</span>
+            <span className="text-sm font-semibold text-primary uppercase tracking-wider">Testimonials</span>
+            <h2 className="mt-2 font-display text-3xl font-bold text-foreground">
+              What Our <span className="text-primary">Customers Say</span>
             </h2>
             {user?.user_type === "customer" && (
               <div className="mt-4">
@@ -461,7 +473,7 @@ const Index = () => {
                   variant="outline"
                   size="sm"
                   onClick={() => setIsTestimonialModalOpen(true)}
-                  className="gap-1.5 border-green-600 text-green-700 hover:bg-green-50"
+                  className="gap-1.5 border-primary text-primary hover:bg-primary/10 hover:text-primary"
                 >
                   <MessageSquarePlus className="h-4 w-4" /> Share Your Experience
                 </Button>
@@ -472,31 +484,31 @@ const Index = () => {
           {isTestimonialsLoading ? (
             <div className="grid gap-6 md:grid-cols-3">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="animate-pulse rounded-2xl bg-gray-50/80 p-6 space-y-3">
+                <div key={i} className="animate-pulse rounded-2xl border border-border bg-card p-6 space-y-3">
                   <div className="flex gap-1 mb-3">
                     {[1, 2, 3, 4, 5].map((j) => (
-                      <div key={j} className="h-4 w-4 rounded-full bg-gray-200" />
+                      <div key={j} className="h-4 w-4 rounded-full bg-muted" />
                     ))}
                   </div>
-                  <div className="h-4 bg-gray-200 rounded w-full" />
-                  <div className="h-4 bg-gray-200 rounded w-4/5" />
+                  <div className="h-4 bg-muted rounded w-full" />
+                  <div className="h-4 bg-muted rounded w-4/5" />
                   <div className="pt-2">
-                    <div className="h-4 bg-gray-200 rounded w-1/3 mb-1" />
-                    <div className="h-3 bg-gray-200 rounded w-1/4" />
+                    <div className="h-4 bg-muted rounded w-1/3 mb-1" />
+                    <div className="h-3 bg-muted rounded w-1/4" />
                   </div>
                 </div>
               ))}
             </div>
           ) : testimonials.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/50 p-10 text-center max-w-xl mx-auto">
-              <p className="text-base font-medium text-gray-700">No customer testimonials published yet.</p>
-              <p className="mt-1 text-sm text-gray-500">
+            <div className="rounded-2xl border border-dashed border-border bg-muted/40 p-10 text-center max-w-xl mx-auto">
+              <p className="text-base font-medium text-foreground">No customer testimonials published yet.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
                 Genuine reviews from our verified community will appear here once approved by our team.
               </p>
               {user?.user_type === "customer" && (
                 <Button
                   onClick={() => setIsTestimonialModalOpen(true)}
-                  className="mt-5 bg-green-600 hover:bg-green-700 text-white"
+                  className="mt-5"
                   size="sm"
                 >
                   Be the First to Share Feedback
@@ -512,7 +524,7 @@ const Index = () => {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ delay: i * 0.1 }}
-                  className="group rounded-2xl bg-gray-50/80 p-6 transition-all duration-300 hover:bg-white hover:shadow-lg flex flex-col justify-between"
+                  className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-6 shadow-card transition-all duration-300 hover:border-primary/30 hover:shadow-card-hover"
                 >
                   <div>
                     <div className="flex gap-1 mb-3" aria-label={`${t.rating} out of 5 stars`}>
@@ -522,16 +534,16 @@ const Index = () => {
                           className={`h-4 w-4 ${
                             star <= t.rating
                               ? "fill-yellow-400 text-yellow-400"
-                              : "fill-transparent text-gray-300"
+                              : "fill-transparent text-muted-foreground/40"
                           }`}
                         />
                       ))}
                     </div>
-                    <p className="text-gray-600 leading-relaxed italic">"{t.comment}"</p>
+                    <p className="text-foreground/90 leading-relaxed italic">"{t.comment}"</p>
                   </div>
-                  <div className="mt-4 pt-2 border-t border-gray-100">
-                    <p className="font-semibold text-gray-900">{t.display_name}</p>
-                    <p className="text-sm text-gray-500">{t.role_or_title || "Community Member"}</p>
+                  <div className="mt-4 pt-2 border-t border-border">
+                    <p className="font-semibold text-foreground">{t.display_name}</p>
+                    <p className="text-sm text-muted-foreground">{t.role_or_title || "Community Member"}</p>
                   </div>
                 </motion.div>
               ))}
@@ -581,8 +593,8 @@ const Index = () => {
               Are You a Farmer or Producer?
             </h2>
             <p className="mb-8 max-w-lg leading-relaxed text-white/90 drop-shadow-md">
-              Join thousands of farmers who are already selling their produce directly to customers.
-              No middlemen, fair prices, and a growing community of food lovers.
+              List your agricultural produce directly for customers to discover and order online.
+              Connect with buyers, manage your inventory, and sell directly on FarmConnect.
             </p>
             <Link to="/register">
               <Button

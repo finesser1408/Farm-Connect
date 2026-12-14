@@ -67,7 +67,7 @@ export default function Marketplace() {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="hidden rounded-md border border-input bg-card px-3 py-2 text-sm sm:block"
+              className="hidden rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
             >
               <option value="newest">Newest</option>
               <option value="price-asc">Price: Low → High</option>
@@ -95,7 +95,7 @@ export default function Marketplace() {
                     key={cat.slug}
                     onClick={() => setCategory(cat.slug)}
                     className={`rounded-md px-3 py-2 text-left text-sm transition-colors ${
-                      activeCategory === cat.slug ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"
+                      activeCategory === cat.slug ? "bg-brand-green text-brand-green-foreground" : "text-foreground hover:bg-muted"
                     }`}
                   >
                     {cat.name}
@@ -110,7 +110,7 @@ export default function Marketplace() {
             {activeCategory && (
               <div className="mb-4 flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">Filtered by:</span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
                   {activeCategory}
                   <button onClick={() => setCategory("")}><X className="h-3 w-3" /></button>
                 </span>

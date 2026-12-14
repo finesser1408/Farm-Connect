@@ -134,7 +134,7 @@ export default function TestimonialSubmissionModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md sm:rounded-2xl">
         <DialogHeader className="space-y-1 text-left">
-          <div className="flex items-center gap-2 text-green-600">
+          <div className="flex items-center gap-2 text-primary">
             <MessageSquarePlus className="h-5 w-5" />
             <span className="text-xs font-semibold uppercase tracking-wider">Customer Feedback</span>
           </div>
@@ -147,10 +147,10 @@ export default function TestimonialSubmissionModal({
         </DialogHeader>
 
         {existingStatus && (
-          <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
             {existingStatus === "approved" ? (
               <>
-                <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
                 <span>Your testimonial is currently published. Editing will resubmit it for admin review.</span>
               </>
             ) : existingStatus === "rejected" ? (
@@ -160,7 +160,7 @@ export default function TestimonialSubmissionModal({
               </>
             ) : (
               <>
-                <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+                <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>Your testimonial is pending administrative moderation. You can make adjustments below.</span>
               </>
             )}
@@ -180,13 +180,13 @@ export default function TestimonialSubmissionModal({
                   onMouseEnter={() => setHoverRating(star)}
                   onMouseLeave={() => setHoverRating(0)}
                   aria-label={`Rate ${star} star${star > 1 ? "s" : ""}`}
-                  className="rounded p-1 transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-green-600"
+                  className="rounded p-1 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
                   <Star
                     className={`h-7 w-7 transition-colors ${
                       star <= (hoverRating || rating)
                         ? "fill-amber-400 text-amber-400"
-                        : "fill-transparent text-gray-300"
+                        : "fill-transparent text-muted-foreground/40"
                     }`}
                   />
                 </button>
@@ -267,7 +267,6 @@ export default function TestimonialSubmissionModal({
             <Button
               type="submit"
               disabled={isSubmitting || isLoadingExisting || !consentPublic || comment.trim().length < 10}
-              className="bg-green-600 hover:bg-green-700 text-white"
             >
               {isSubmitting ? "Submitting..." : existingStatus ? "Update Feedback" : "Submit Testimonial"}
             </Button>

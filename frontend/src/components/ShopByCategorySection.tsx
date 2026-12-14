@@ -267,13 +267,13 @@ export default function ShopByCategorySection({
           viewport={{ once: true }}
           className="mb-12 text-center"
         >
-          <span className="text-sm font-semibold uppercase tracking-wider text-green-600">
+          <span className="text-sm font-semibold uppercase tracking-wider text-primary">
             Categories
           </span>
-          <h2 className="mt-2 font-display text-3xl font-bold text-gray-900 md:text-4xl">
-            Shop by <span className="text-green-700">Category</span>
+          <h2 className="mt-2 font-display text-3xl font-bold text-foreground md:text-4xl">
+            Shop by <span className="text-primary">Category</span>
           </h2>
-          <p className="mx-auto mt-3 max-w-md text-gray-500">
+          <p className="mx-auto mt-3 max-w-md text-muted-foreground">
             Explore our curated selection of farm-fresh products
           </p>
         </motion.div>
@@ -305,8 +305,8 @@ export default function ShopByCategorySection({
                     aria-expanded={isSelected}
                     aria-controls="expanded-category-products"
                     onClick={() => handleSelectCategory(cat)}
-                    className={`group relative flex aspect-square w-full flex-col items-center justify-end overflow-hidden rounded-2xl text-center shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-offset-2 ${
-                      isSelected ? "ring-2 ring-green-600 ring-offset-2" : ""
+                    className={`group relative flex aspect-square w-full flex-col items-center justify-end overflow-hidden rounded-2xl text-center shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                      isSelected ? "ring-2 ring-brand-green ring-offset-2 ring-offset-background dark:ring-ring" : ""
                     }`}
                   >
                     <img
@@ -322,8 +322,8 @@ export default function ShopByCategorySection({
                       <span
                         className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium backdrop-blur-sm transition-colors ${
                           isSelected
-                            ? "bg-green-600 text-white"
-                            : "bg-white/20 text-white group-hover:bg-green-600"
+                            ? "bg-brand-green text-brand-green-foreground"
+                            : "bg-black/45 text-white group-hover:bg-brand-green group-hover:text-brand-green-foreground"
                         }`}
                       >
                         {isSelected ? "Hide types" : "See types"}
@@ -351,15 +351,15 @@ export default function ShopByCategorySection({
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
               transition={{ duration: 0.25 }}
-              className="mt-8 scroll-mt-24 overflow-hidden rounded-2xl border border-green-100 bg-white p-5 shadow-lg shadow-green-900/5 sm:p-7"
+              className="mt-8 scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-card sm:p-7"
             >
               {/* Expanded Header */}
-              <div className="mb-6 flex flex-col gap-4 border-b border-gray-100 pb-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="mb-6 flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <h3 className="font-display text-2xl font-bold text-gray-900">
+                  <h3 className="font-display text-2xl font-bold text-foreground">
                     Types of {selectedCategory.name}
                   </h3>
-                  <p className="mt-1 text-sm text-gray-500">
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Click any product to preview details or navigate to its full page.
                   </p>
                 </div>
@@ -369,7 +369,7 @@ export default function ShopByCategorySection({
                   <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                     <label
                       htmlFor="customer-town-select"
-                      className="text-xs font-medium text-gray-600"
+                      className="text-xs font-medium text-muted-foreground"
                     >
                       Your city/town (optional):
                     </label>
@@ -377,7 +377,7 @@ export default function ShopByCategorySection({
                       id="customer-town-select"
                       value={customerTown}
                       onChange={(e) => handleCustomerTownChange(e.target.value)}
-                      className="h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-green-600"
+                      className="h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     >
                       <option value="">Not selected</option>
                       {ZIMBABWE_TOWNS.map((town) => (
@@ -392,7 +392,7 @@ export default function ShopByCategorySection({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1 border-green-200 text-green-700 hover:bg-green-50"
+                      className="gap-1 border-border bg-background text-foreground hover:bg-secondary hover:text-secondary-foreground"
                     >
                       View all
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -405,7 +405,7 @@ export default function ShopByCategorySection({
                     size="sm"
                     onClick={() => setSelectedCategory(null)}
                     aria-label={`Close Types of ${selectedCategory.name}`}
-                    className="gap-1 text-gray-500 hover:text-gray-900"
+                    className="gap-1 text-muted-foreground hover:bg-elevated hover:text-foreground"
                   >
                     <X className="h-4 w-4" />
                     Close
@@ -432,13 +432,13 @@ export default function ShopByCategorySection({
               {!isCategoryProductsLoading && isCategoryProductsError && (
                 <div
                   role="alert"
-                  className="flex flex-col items-center justify-center rounded-xl border border-red-100 bg-red-50/50 px-4 py-10 text-center"
+                  className="flex flex-col items-center justify-center rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-10 text-center"
                 >
-                  <AlertCircle className="mb-2 h-8 w-8 text-red-500" />
-                  <p className="font-medium text-gray-900">
+                  <AlertCircle className="mb-2 h-8 w-8 text-destructive" />
+                  <p className="font-medium text-foreground">
                     Unable to load {selectedCategory.name} products right now.
                   </p>
-                  <p className="mt-1 text-sm text-gray-500">
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Please try again in a moment.
                   </p>
                   <Button
@@ -458,11 +458,11 @@ export default function ShopByCategorySection({
               {!isCategoryProductsLoading &&
                 !isCategoryProductsError &&
                 categoryProducts.length === 0 && (
-                  <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/60 px-4 py-12 text-center">
-                    <p className="font-display text-lg font-medium text-gray-900">
+                  <div className="rounded-xl border border-dashed border-border bg-elevated px-4 py-12 text-center">
+                    <p className="font-display text-lg font-medium text-foreground">
                       No products available in {selectedCategory.name} yet.
                     </p>
-                    <p className="mt-1 text-sm text-gray-500">
+                    <p className="mt-1 text-sm text-muted-foreground">
                       Check back soon or browse other categories in the marketplace.
                     </p>
                     <Link to="/marketplace" className="mt-4 inline-block">
@@ -498,7 +498,7 @@ export default function ShopByCategorySection({
                           onClick={handleScrollPrev}
                           disabled={!canScrollPrev}
                           aria-label="Previous product"
-                          className="h-8 w-8 rounded-full border-green-200 text-green-700 hover:bg-green-50 disabled:opacity-40"
+                          className="h-8 w-8 rounded-full border-border bg-background text-foreground hover:bg-secondary hover:text-secondary-foreground disabled:opacity-40"
                         >
                           <ChevronLeft className="h-4 w-4" />
                         </Button>
@@ -509,7 +509,7 @@ export default function ShopByCategorySection({
                           onClick={handleScrollNext}
                           disabled={!canScrollNext}
                           aria-label="Next product"
-                          className="h-8 w-8 rounded-full border-green-200 text-green-700 hover:bg-green-50 disabled:opacity-40"
+                          className="h-8 w-8 rounded-full border-border bg-background text-foreground hover:bg-secondary hover:text-secondary-foreground disabled:opacity-40"
                         >
                           <ChevronRight className="h-4 w-4" />
                         </Button>
@@ -549,7 +549,7 @@ export default function ShopByCategorySection({
                               <button
                                 type="button"
                                 onClick={() => setPreviewProduct(product)}
-                                className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left shadow-card transition-all hover:border-green-300 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-offset-2"
+                                className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left shadow-card transition-all hover:border-ring hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                               >
                                 <div className="relative aspect-square w-full overflow-hidden bg-muted">
                                   <img
@@ -570,21 +570,21 @@ export default function ShopByCategorySection({
                                 </div>
 
                                 <div className="flex flex-1 flex-col p-4">
-                                  <h4 className="font-display text-base font-semibold text-foreground group-hover:text-green-700">
+                                  <h4 className="font-display text-base font-semibold text-foreground group-hover:text-primary">
                                     {product.name}
                                   </h4>
 
                                   <div className="mt-2 space-y-1 text-xs text-muted-foreground">
                                     <div className="flex items-center gap-1.5">
-                                      <MapPin className="h-3.5 w-3.5 shrink-0 text-green-600" />
+                                      <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
                                       <span>{farmerLocation}</span>
                                     </div>
                                     <div className="flex items-center gap-1.5">
-                                      <UserRound className="h-3.5 w-3.5 shrink-0 text-green-600" />
+                                      <UserRound className="h-3.5 w-3.5 shrink-0 text-primary" />
                                       <span>Farmer: {farmerName}</span>
                                     </div>
                                     {distanceLabel && (
-                                      <div className="flex items-center gap-1.5 text-green-700">
+                                      <div className="flex items-center gap-1.5 text-primary">
                                         <Navigation className="h-3 w-3 shrink-0" />
                                         <span>{distanceLabel}</span>
                                       </div>
@@ -614,7 +614,7 @@ export default function ShopByCategorySection({
                                         )}
                                       </p>
                                     </div>
-                                    <span className="text-xs font-medium text-green-700 group-hover:underline">
+                                    <span className="text-xs font-medium text-primary group-hover:underline">
                                       Quick preview
                                     </span>
                                   </div>

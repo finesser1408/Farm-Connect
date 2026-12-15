@@ -1,6 +1,7 @@
 // src/pages/About.tsx
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { isAxiosError } from "axios";
 import {
   Apple,
   ArrowRight,
@@ -11,6 +12,7 @@ import {
   Egg,
   Flower2,
   Handshake,
+  Loader2,
   Mail,
   MapPin,
   Phone,
@@ -27,6 +29,7 @@ import {
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { communicationsService } from "@/lib/services/communications-service";
 
 interface CategoryHighlight {
   icon: LucideIcon;
@@ -115,8 +118,105 @@ const FAQ_ITEMS = [
   },
 ];
 
+interface ContactFormState {
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}
+
+type ContactFieldName = keyof ContactFormState;
+type ContactFieldErrors = Partial<Record<ContactFieldName, string>>;
+
+interface ContactFeedbackState {
+  type: "idle" | "success" | "warning" | "error";
+  message: string;
+  referenceId?: number;
+}
+
+const INITIAL_CONTACT_FORM: ContactFormState = {
+  name: "",
+  email: "",
+  subject: "",
+  message: "",
+};
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validateContactForm(values: ContactFormState): ContactFieldErrors {
+  const errors: ContactFieldErrors = {};
+  const name = values.name.trim();
+  const email = values.email.trim();
+  const subject = values.subject.trim();
+  const message = values.message.trim();
+
+  if (!name) {
+    errors.name = "Please enter your name.";
+  } else if (name.length < 2) {
+    errors.name = "Name must be at least 2 characters long.";
+  } else if (name.length > 120) {
+    errors.name = "Name must be 120 characters or fewer.";
+  }
+
+  if (!email) {
+    errors.email = "Please enter your email address.";
+  } else if (!EMAIL_PATTERN.test(email)) {
+    errors.email = "Please enter a valid email address.";
+  } else if (email.length > 254) {
+    errors.email = "Email address must be 254 characters or fewer.";
+  }
+
+  if (!subject) {
+    errors.subject = "Please enter a subject.";
+  } else if (subject.length < 3) {
+    errors.subject = "Subject must be at least 3 characters long.";
+  } else if (subject.length > 160) {
+    errors.subject = "Subject must be 160 characters or fewer.";
+  }
+
+  if (!message) {
+    errors.message = "Please enter your message.";
+  } else if (message.length < 10) {
+    errors.message = "Message must be at least 10 characters long.";
+  } else if (message.length > 4000) {
+    errors.message = "Message must be 4000 characters or fewer.";
+  }
+
+  return errors;
+}
+
+function extractBackendFieldErrors(data: unknown): ContactFieldErrors {
+  if (!data || typeof data !== "object") {
+    return {};
+  }
+  const source =
+    "errors" in data && data.errors && typeof data.errors === "object"
+      ? (data.errors as Record<string, unknown>)
+      : (data as Record<string, unknown>);
+
+  const fieldErrors: ContactFieldErrors = {};
+  const fields: ContactFieldName[] = ["name", "email", "subject", "message"];
+  for (const field of fields) {
+    const value = source[field];
+    if (Array.isArray(value) && typeof value[0] === "string") {
+      fieldErrors[field] = value[0];
+    } else if (typeof value === "string") {
+      fieldErrors[field] = value;
+    }
+  }
+  return fieldErrors;
+}
+
 export default function About() {
   const [openFaqs, setOpenFaqs] = useState<Record<number, boolean>>({});
+  const [contactForm, setContactForm] = useState<ContactFormState>(INITIAL_CONTACT_FORM);
+  const [contactErrors, setContactErrors] = useState<ContactFieldErrors>({});
+  const [contactFeedback, setContactFeedback] = useState<ContactFeedbackState>({
+    type: "idle",
+    message: "",
+  });
+  const [isSubmittingContact, setIsSubmittingContact] = useState(false);
+  const isSubmittingContactRef = useRef(false);
 
   const toggleFaq = (index: number) => {
     setOpenFaqs((current) => ({ ...current, [index]: !current[index] }));
@@ -129,7 +229,7 @@ export default function About() {
     const input = form.querySelector('input[type="email"]') as HTMLInputElement;
     const msg = document.getElementById("nl-msg");
     const email = input?.value?.trim() || "";
-    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const valid = EMAIL_PATTERN.test(email);
     if (!email) {
       if (msg) msg.textContent = "Please enter your email address.";
       return;
@@ -145,36 +245,100 @@ export default function About() {
     input.value = "";
   };
 
+  const handleContactFieldChange = (field: ContactFieldName, value: string) => {
+    setContactForm((current) => ({ ...current, [field]: value }));
+    if (contactErrors[field]) {
+      setContactErrors((current) => {
+        const next = { ...current };
+        delete next[field];
+        return next;
+      });
+    }
+    if (contactFeedback.type !== "idle") {
+      setContactFeedback({ type: "idle", message: "" });
+    }
+  };
+
   // Contact form
-  const submitContact = (e: React.FormEvent) => {
+  const submitContact = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const form = e.target as HTMLFormElement;
-    const name = (form.querySelector("#cf-name") as HTMLInputElement)?.value?.trim() || "";
-    const email = (form.querySelector("#cf-email") as HTMLInputElement)?.value?.trim() || "";
-    const message = (form.querySelector("#cf-message") as HTMLTextAreaElement)?.value?.trim() || "";
-    const msg = document.getElementById("cf-msg");
-    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    if (!name || !email || !message) {
-      if (msg) {
-        msg.style.color = "#e65100";
-        msg.textContent = "Please fill in all fields.";
-      }
+    if (isSubmittingContactRef.current) {
       return;
     }
-    if (!validEmail) {
-      if (msg) {
-        msg.style.color = "#e65100";
-        msg.textContent = "Please enter a valid email address.";
-      }
+
+    const validationErrors = validateContactForm(contactForm);
+    if (Object.keys(validationErrors).length > 0) {
+      setContactErrors(validationErrors);
+      setContactFeedback({
+        type: "error",
+        message: "Please correct the highlighted fields and try again.",
+      });
       return;
     }
-    if (msg) {
-      msg.style.color = "#2e7a32";
-      msg.textContent = "Thank you for your message.";
+
+    isSubmittingContactRef.current = true;
+    setIsSubmittingContact(true);
+    setContactErrors({});
+    setContactFeedback({ type: "idle", message: "" });
+
+    try {
+      const response = await communicationsService.submitContactEnquiry({
+        name: contactForm.name.trim(),
+        email: contactForm.email.trim(),
+        subject: contactForm.subject.trim(),
+        message: contactForm.message.trim(),
+      });
+
+      const acknowledgementSent = response.acknowledgement_email_sent === true;
+      setContactForm(INITIAL_CONTACT_FORM);
+      setContactErrors({});
+      setContactFeedback({
+        type: acknowledgementSent ? "success" : "warning",
+        referenceId: response.id,
+        message: acknowledgementSent
+          ? response.message ||
+            "Thank you for contacting FarmConnect. Your enquiry has been received, and a confirmation email has been sent to your email address."
+          : response.message ||
+            "Thank you for contacting FarmConnect. Your enquiry has been saved, though we could not send a confirmation email right now.",
+      });
+    } catch (error) {
+      if (isAxiosError(error)) {
+        const statusCode = error.response?.status;
+        if (statusCode === 429) {
+          setContactFeedback({
+            type: "error",
+            message: "Too many enquiries submitted recently. Please wait before trying again.",
+          });
+        } else if (statusCode === 400) {
+          const backendErrors = extractBackendFieldErrors(error.response?.data);
+          if (Object.keys(backendErrors).length > 0) {
+            setContactErrors(backendErrors);
+            setContactFeedback({
+              type: "error",
+              message: "Please review the highlighted fields and try again.",
+            });
+          } else {
+            setContactFeedback({
+              type: "error",
+              message: "Please check your enquiry details and try again.",
+            });
+          }
+        } else {
+          setContactFeedback({
+            type: "error",
+            message: "We could not submit your enquiry right now. Please try again later.",
+          });
+        }
+      } else {
+        setContactFeedback({
+          type: "error",
+          message: "We could not submit your enquiry right now. Please try again later.",
+        });
+      }
+    } finally {
+      isSubmittingContactRef.current = false;
+      setIsSubmittingContact(false);
     }
-    (form.querySelector("#cf-name") as HTMLInputElement).value = "";
-    (form.querySelector("#cf-email") as HTMLInputElement).value = "";
-    (form.querySelector("#cf-message") as HTMLTextAreaElement).value = "";
   };
 
   // Scroll animations
@@ -329,11 +493,46 @@ export default function About() {
           .social-btn { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1rem; transition: all var(--transition); border: 1px solid var(--gray-200); background: var(--white); text-decoration: none; color: var(--gray-600); }
           .social-btn:hover { background: var(--green-400); color: var(--white); border-color: var(--green-400); transform: translateY(-2px); }
           .contact-form-wrap { background: var(--white); border-radius: var(--radius-lg); padding: 28px; box-shadow: var(--shadow-sm); border: 1px solid var(--gray-200); }
+          .contact-form-title { font-size: 1rem; font-weight: 700; color: var(--green-700); margin-bottom: 20px; }
           .form-group { margin-bottom: 16px; }
           .form-group label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--gray-600); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
-          .form-group input, .form-group textarea { width: 100%; padding: 11px 14px; border: 1.5px solid var(--gray-200); border-radius: var(--radius-sm); font-size: 0.92rem; font-family: var(--font); outline: none; transition: border-color var(--transition); background: var(--white); color: var(--gray-800); }
-          .form-group input:focus, .form-group textarea:focus { border-color: var(--green-400); }
-          .form-group textarea { resize: vertical; min-height: 100px; }
+          .form-group input, .form-group textarea { width: 100%; padding: 11px 14px; border: 1.5px solid var(--gray-200); border-radius: var(--radius-sm); font-size: 0.92rem; font-family: var(--font); outline: none; transition: border-color var(--transition), box-shadow var(--transition); background: var(--white); color: var(--gray-800); }
+          .form-group input::placeholder, .form-group textarea::placeholder { color: var(--gray-400); }
+          .form-group input:focus, .form-group textarea:focus { border-color: var(--green-400); box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.2); }
+          .form-group input[aria-invalid="true"], .form-group textarea[aria-invalid="true"] { border-color: #c62828; }
+          .form-group textarea { resize: vertical; min-height: 110px; }
+          .contact-field-error { margin-top: 5px; font-size: 0.8rem; color: #b71c1c; }
+          .contact-submit-btn { width: 100%; background: hsl(var(--brand-green)); color: hsl(var(--brand-green-foreground)); border-color: hsl(var(--brand-green)); }
+          .contact-submit-btn:hover:not(:disabled) { opacity: 0.92; background: hsl(var(--brand-green)); transform: translateY(-1px); box-shadow: var(--shadow-md); }
+          .contact-submit-btn:disabled { opacity: 0.7; cursor: not-allowed; transform: none; box-shadow: none; }
+          .contact-feedback { margin-top: 14px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 0.88rem; line-height: 1.5; }
+          .contact-feedback-ref { display: block; margin-top: 6px; font-weight: 700; font-size: 0.84rem; }
+          .contact-feedback--success { background: #edf7ed; border: 1px solid #b7dfb9; color: #1b5e20; }
+          .contact-feedback--warning { background: #fff8e1; border: 1px solid #ffe082; color: #7a4f01; }
+          .contact-feedback--error { background: #fdecea; border: 1px solid #f5c2c7; color: #842029; }
+          html.dark .contact { background: hsl(var(--background)); color: hsl(var(--foreground)); }
+          html.dark .contact .badge { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); border-color: hsl(var(--border)); }
+          html.dark .contact .section-title { color: hsl(var(--foreground)); }
+          html.dark .contact .section-sub { color: hsl(var(--muted-foreground)); }
+          html.dark .contact-info h3 { color: hsl(var(--foreground)); }
+          html.dark .contact-item-icon { background: hsl(var(--brand-green)); color: hsl(var(--brand-green-foreground)); border-color: hsl(var(--brand-green)); }
+          html.dark .contact-item-text strong { color: hsl(var(--muted-foreground)); }
+          html.dark .contact-item-text span { color: hsl(var(--foreground)); }
+          html.dark .contact-item-text a { color: hsl(var(--primary)); }
+          html.dark .contact-item-text a:hover { color: hsl(var(--foreground)); }
+          html.dark .social-btn { background: hsl(var(--card)); border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
+          html.dark .social-btn:hover { background: hsl(var(--brand-green)); border-color: hsl(var(--brand-green)); color: hsl(var(--brand-green-foreground)); }
+          html.dark .contact-form-wrap { background: hsl(var(--card)); border-color: hsl(var(--border)); box-shadow: var(--card-shadow); }
+          html.dark .contact-form-title { color: hsl(var(--foreground)); }
+          html.dark .form-group label { color: hsl(var(--foreground)); }
+          html.dark .form-group input, html.dark .form-group textarea { background: hsl(var(--background)); border-color: hsl(var(--input)); color: hsl(var(--foreground)); }
+          html.dark .form-group input::placeholder, html.dark .form-group textarea::placeholder { color: hsl(var(--muted-foreground)); }
+          html.dark .form-group input:focus, html.dark .form-group textarea:focus { border-color: hsl(var(--ring)); box-shadow: 0 0 0 2px hsl(var(--ring) / 0.25); }
+          html.dark .form-group input[aria-invalid="true"], html.dark .form-group textarea[aria-invalid="true"] { border-color: hsl(var(--destructive)); }
+          html.dark .contact-field-error { color: #fca5a5; }
+          html.dark .contact-feedback--success { background: hsl(146 32% 16%); border-color: hsl(146 32% 28%); color: hsl(140 35% 88%); }
+          html.dark .contact-feedback--warning { background: hsl(38 45% 16%); border-color: hsl(38 55% 32%); color: #fde68a; }
+          html.dark .contact-feedback--error { background: hsl(0 45% 18%); border-color: hsl(0 50% 34%); color: #fecaca; }
           .map-section iframe { display: block; width: 100%; height: 360px; border: none; }
           .cta-section { background: linear-gradient(135deg, var(--green-50) 0%, var(--green-100) 100%); padding: 88px 20px; text-align: center; }
           .cta-section h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 800; color: var(--green-700); margin-bottom: 16px; }
@@ -612,22 +811,137 @@ export default function About() {
                 </div>
               </div>
               <div className="contact-form-wrap">
-                <h3 style={{ fontSize: "1rem", fontWeight: 700, color: "var(--green-700)", marginBottom: "20px" }}>Send Us a Message</h3>
-                <form onSubmit={submitContact}>
+                <h3 className="contact-form-title">Send Us a Message</h3>
+                <form onSubmit={submitContact} noValidate>
                   <div className="form-group">
                     <label htmlFor="cf-name">Name</label>
-                    <input type="text" id="cf-name" placeholder="Your full name" required />
+                    <input
+                      type="text"
+                      id="cf-name"
+                      name="name"
+                      autoComplete="name"
+                      placeholder="Your full name"
+                      maxLength={120}
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(contactErrors.name)}
+                      aria-describedby={contactErrors.name ? "cf-name-error" : undefined}
+                      value={contactForm.name}
+                      disabled={isSubmittingContact}
+                      onChange={(e) => handleContactFieldChange("name", e.target.value)}
+                    />
+                    {contactErrors.name && (
+                      <p id="cf-name-error" className="contact-field-error">
+                        {contactErrors.name}
+                      </p>
+                    )}
                   </div>
                   <div className="form-group">
                     <label htmlFor="cf-email">Email</label>
-                    <input type="email" id="cf-email" placeholder="your@email.com" required />
+                    <input
+                      type="email"
+                      id="cf-email"
+                      name="email"
+                      autoComplete="email"
+                      placeholder="your@email.com"
+                      maxLength={254}
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(contactErrors.email)}
+                      aria-describedby={contactErrors.email ? "cf-email-error" : undefined}
+                      value={contactForm.email}
+                      disabled={isSubmittingContact}
+                      onChange={(e) => handleContactFieldChange("email", e.target.value)}
+                    />
+                    {contactErrors.email && (
+                      <p id="cf-email-error" className="contact-field-error">
+                        {contactErrors.email}
+                      </p>
+                    )}
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="cf-subject">Subject</label>
+                    <input
+                      type="text"
+                      id="cf-subject"
+                      name="subject"
+                      placeholder="What is your enquiry about?"
+                      maxLength={160}
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(contactErrors.subject)}
+                      aria-describedby={contactErrors.subject ? "cf-subject-error" : undefined}
+                      value={contactForm.subject}
+                      disabled={isSubmittingContact}
+                      onChange={(e) => handleContactFieldChange("subject", e.target.value)}
+                    />
+                    {contactErrors.subject && (
+                      <p id="cf-subject-error" className="contact-field-error">
+                        {contactErrors.subject}
+                      </p>
+                    )}
                   </div>
                   <div className="form-group">
                     <label htmlFor="cf-message">Message</label>
-                    <textarea id="cf-message" placeholder="How can we help you?" required></textarea>
+                    <textarea
+                      id="cf-message"
+                      name="message"
+                      placeholder="How can we help you?"
+                      maxLength={4000}
+                      required
+                      aria-required="true"
+                      aria-invalid={Boolean(contactErrors.message)}
+                      aria-describedby={contactErrors.message ? "cf-message-error" : undefined}
+                      value={contactForm.message}
+                      disabled={isSubmittingContact}
+                      onChange={(e) => handleContactFieldChange("message", e.target.value)}
+                    ></textarea>
+                    {contactErrors.message && (
+                      <p id="cf-message-error" className="contact-field-error">
+                        {contactErrors.message}
+                      </p>
+                    )}
                   </div>
-                  <button type="submit" className="btn btn-primary" style={{ width: "100%" }}>Send Message</button>
-                  <p id="cf-msg" style={{ marginTop: "10px", fontSize: "0.85rem", color: "var(--green-600)" }}></p>
+                  <button
+                    type="submit"
+                    className="btn contact-submit-btn"
+                    disabled={isSubmittingContact}
+                    aria-busy={isSubmittingContact}
+                  >
+                    {isSubmittingContact && (
+                      <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    )}
+                    <span>{isSubmittingContact ? "Sending Message..." : "Send Message"}</span>
+                  </button>
+                  {(contactFeedback.type === "success" || contactFeedback.type === "warning") && (
+                    <div
+                      id="cf-msg"
+                      role="status"
+                      aria-live="polite"
+                      data-feedback-variant={contactFeedback.type}
+                      className={`contact-feedback contact-feedback--${contactFeedback.type}`}
+                    >
+                      <p style={{ margin: 0 }}>{contactFeedback.message}</p>
+                      {typeof contactFeedback.referenceId === "number" && (
+                        <span className="contact-feedback-ref">
+                          Enquiry Reference: #{contactFeedback.referenceId}
+                          {contactFeedback.type === "warning"
+                            ? " (please keep this reference number for follow-up)"
+                            : ""}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {contactFeedback.type === "error" && (
+                    <div
+                      id="cf-msg"
+                      role="alert"
+                      aria-live="assertive"
+                      className="contact-feedback contact-feedback--error"
+                    >
+                      {contactFeedback.message}
+                    </div>
+                  )}
                 </form>
               </div>
             </div>

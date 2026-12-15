@@ -1,0 +1,15 @@
+{% autoescape off %}FarmConnect — We Have Received Your Enquiry
+
+Dear {{ customer_name }},
+
+Thank you for contacting FarmConnect. This email confirms that we have received your enquiry and recorded it for review by the FarmConnect team.
+
+Reference: #{{ enquiry_id }}
+Subject: {{ subject }}
+Submitted At: {{ submitted_at }}
+
+If you need to add further details, you may reply to this email or write to {{ support_email }} referencing #{{ enquiry_id }}.
+
+Best regards,
+The FarmConnect Team
+{% endautoescape %}

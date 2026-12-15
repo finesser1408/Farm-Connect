@@ -90,6 +90,7 @@ INSTALLED_APPS = [
     'orders.apps.OrdersConfig',
     'payments.apps.PaymentsConfig',
     'reviews.apps.ReviewsConfig',
+    'communications.apps.CommunicationsConfig',
     'rest_framework_simplejwt.token_blacklist',
 ]
 
@@ -103,6 +104,19 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+def _env_int(primary_key, fallback_key=None, default=None):
+    raw = os.environ.get(primary_key)
+    if (raw is None or raw == '') and fallback_key:
+        raw = os.environ.get(fallback_key)
+    if raw is None or raw == '':
+        return default
+    return int(raw)
+
+
+DRF_NUM_PROXIES = _env_int('DRF_NUM_PROXIES', default=None)
+if DRF_NUM_PROXIES is not None and DRF_NUM_PROXIES < 0:
+    raise ImproperlyConfigured('DRF_NUM_PROXIES must be a non-negative integer.')
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -120,7 +134,9 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_THROTTLE_RATES': {
         'password_reset': '5/hour',
+        'contact_enquiry': '5/hour',
     },
+    'NUM_PROXIES': DRF_NUM_PROXIES,
     'EXCEPTION_HANDLER': 'backend.exceptions.global_exception_handler',
 }
 
@@ -230,15 +246,6 @@ def _env_flag(primary_key, fallback_key=None, default=False):
     return raw.strip().lower() in ('true', '1', 't', 'yes')
 
 
-def _env_int(primary_key, fallback_key=None, default=None):
-    raw = os.environ.get(primary_key)
-    if (raw is None or raw == '') and fallback_key:
-        raw = os.environ.get(fallback_key)
-    if raw is None or raw == '':
-        return default
-    return int(raw)
-
-
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = (
     os.environ.get('EMAIL_HOST')
@@ -263,7 +270,7 @@ DEFAULT_FROM_EMAIL = (
     os.environ.get('DEFAULT_FROM_EMAIL')
     or EMAIL_HOST_USER
     or os.environ.get('SMTP_USERNAME')
-    or 'onboarding@resend.dev'
+    or 'farmconnect@hpc.ac.zw'
 )
 
 PASSWORD_RESET_EMAIL_PROVIDER = os.environ.get(
@@ -286,6 +293,71 @@ if not DEBUG and PASSWORD_RESET_EMAIL_PROVIDER == 'smtp':
     if not (EMAIL_USE_TLS or EMAIL_USE_SSL):
         raise ImproperlyConfigured(
             'Production SMTP requires either EMAIL_USE_TLS or EMAIL_USE_SSL to be enabled.'
+        )
+
+# Dedicated Contact Us Email Configuration (optional override; falls back to standard SMTP when unset)
+CONTACT_FORM_EMAIL_PROVIDER = (
+    os.environ.get('CONTACT_FORM_EMAIL_PROVIDER', '') or ''
+).strip().lower()
+if CONTACT_FORM_EMAIL_PROVIDER and CONTACT_FORM_EMAIL_PROVIDER not in {'smtp', 'resend', 'django'}:
+    raise ImproperlyConfigured(
+        'CONTACT_FORM_EMAIL_PROVIDER must be "smtp", "resend", "django", or omitted.'
+    )
+if CONTACT_FORM_EMAIL_PROVIDER == 'django' and not DEBUG:
+    raise ImproperlyConfigured(
+        'CONTACT_FORM_EMAIL_PROVIDER="django" is only available when DEBUG is enabled.'
+    )
+
+CONTACT_FORM_EMAIL_HOST = (os.environ.get('CONTACT_FORM_EMAIL_HOST', '') or '').strip()
+CONTACT_FORM_EMAIL_PORT = _env_int('CONTACT_FORM_EMAIL_PORT', default=None)
+if CONTACT_FORM_EMAIL_PORT is not None and not (1 <= CONTACT_FORM_EMAIL_PORT <= 65535):
+    raise ImproperlyConfigured(
+        'CONTACT_FORM_EMAIL_PORT must be a valid TCP port between 1 and 65535.'
+    )
+CONTACT_FORM_EMAIL_USE_TLS = _env_flag('CONTACT_FORM_EMAIL_USE_TLS', default=False)
+CONTACT_FORM_EMAIL_USE_SSL = _env_flag('CONTACT_FORM_EMAIL_USE_SSL', default=False)
+if CONTACT_FORM_EMAIL_USE_TLS and CONTACT_FORM_EMAIL_USE_SSL:
+    raise ImproperlyConfigured(
+        'CONTACT_FORM_EMAIL_USE_TLS and CONTACT_FORM_EMAIL_USE_SSL cannot both be enabled simultaneously.'
+    )
+CONTACT_FORM_EMAIL_HOST_USER = (os.environ.get('CONTACT_FORM_EMAIL_HOST_USER', '') or '').strip()
+CONTACT_FORM_EMAIL_HOST_PASSWORD = os.environ.get('CONTACT_FORM_EMAIL_HOST_PASSWORD') or ''
+CONTACT_FORM_DEFAULT_FROM_EMAIL = (
+    os.environ.get('CONTACT_FORM_DEFAULT_FROM_EMAIL', '') or ''
+).strip()
+CONTACT_FORM_NOTIFICATION_EMAIL = (
+    os.environ.get('CONTACT_FORM_NOTIFICATION_EMAIL')
+    or os.environ.get('CONTACT_NOTIFICATION_EMAIL')
+    or os.environ.get('SUPPORT_INBOX_EMAIL')
+    or 'farmconnect@hpc.ac.zw'
+).strip()
+CONTACT_NOTIFICATION_EMAIL = CONTACT_FORM_NOTIFICATION_EMAIL
+
+_raw_contact_timeout = _env_int('CONTACT_FORM_EMAIL_TIMEOUT', 'CONTACT_EMAIL_TIMEOUT', default=8)
+if _raw_contact_timeout is None or _raw_contact_timeout <= 0:
+    raise ImproperlyConfigured(
+        'CONTACT_FORM_EMAIL_TIMEOUT must be a positive integer.'
+    )
+CONTACT_FORM_EMAIL_TIMEOUT = _raw_contact_timeout
+CONTACT_EMAIL_TIMEOUT = CONTACT_FORM_EMAIL_TIMEOUT
+
+if CONTACT_FORM_EMAIL_PROVIDER == 'smtp':
+    if (
+        not CONTACT_FORM_EMAIL_HOST
+        or not CONTACT_FORM_EMAIL_PORT
+        or not CONTACT_FORM_EMAIL_HOST_USER
+        or not CONTACT_FORM_EMAIL_HOST_PASSWORD
+        or not CONTACT_FORM_DEFAULT_FROM_EMAIL
+    ):
+        raise ImproperlyConfigured(
+            'Dedicated Contact Us SMTP requires CONTACT_FORM_EMAIL_HOST, '
+            'CONTACT_FORM_EMAIL_PORT, CONTACT_FORM_EMAIL_HOST_USER, '
+            'CONTACT_FORM_EMAIL_HOST_PASSWORD, and CONTACT_FORM_DEFAULT_FROM_EMAIL.'
+        )
+    if not (CONTACT_FORM_EMAIL_USE_TLS or CONTACT_FORM_EMAIL_USE_SSL):
+        raise ImproperlyConfigured(
+            'Dedicated Contact Us SMTP requires either CONTACT_FORM_EMAIL_USE_TLS '
+            'or CONTACT_FORM_EMAIL_USE_SSL to be enabled.'
         )
 
 # SMTP Configuration for custom email service

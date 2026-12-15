@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enquiry Received - FarmConnect</title>
+    <style>
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            line-height: 1.6;
+            color: #26221e;
+            max-width: 640px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f6f1;
+        }
+        .container {
+            background-color: #ffffff;
+            padding: 28px;
+            border-radius: 10px;
+            border: 1px solid #dfd8cd;
+        }
+        .header {
+            border-bottom: 2px solid #28583d;
+            padding-bottom: 16px;
+            margin-bottom: 22px;
+        }
+        .brand {
+            font-size: 20px;
+            font-weight: 700;
+            color: #28583d;
+            margin: 0 0 6px 0;
+        }
+        .title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #26221e;
+            margin: 0;
+        }
+        .summary-box {
+            background-color: #f8f6f1;
+            border-left: 4px solid #28583d;
+            padding: 16px;
+            border-radius: 6px;
+            margin: 20px 0;
+            font-size: 14px;
+        }
+        .summary-box p {
+            margin: 0 0 8px 0;
+        }
+        .summary-box p:last-child {
+            margin-bottom: 0;
+        }
+        .footer {
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px solid #eee9e1;
+            color: #696057;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <p class="brand">FarmConnect</p>
+            <h1 class="title">We Have Received Your Enquiry</h1>
+        </div>
+
+        <p>Dear {{ customer_name }},</p>
+
+        <p>Thank you for contacting FarmConnect. This email confirms that we have received your enquiry and recorded it for review by the FarmConnect team.</p>
+
+        <div class="summary-box">
+            <p><strong>Reference:</strong> #{{ enquiry_id }}</p>
+            <p><strong>Subject:</strong> {{ subject }}</p>
+            <p><strong>Submitted At:</strong> {{ submitted_at }}</p>
+        </div>
+
+        <p>If you need to add further details, you may reply to this email or write to <a href="mailto:{{ support_email }}">{{ support_email }}</a> referencing #{{ enquiry_id }}.</p>
+
+        <div class="footer">
+            <p style="margin: 0;">Best regards,<br>The FarmConnect Team</p>
+        </div>
+    </div>
+</body>
+</html>

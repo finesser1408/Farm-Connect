@@ -1,6 +1,6 @@
 # Database Design — FarmConnect
 
-All schema details below are verified directly against the Django models in `backend/users/models.py`, `backend/products/models.py`, `backend/orders/models.py`, and `backend/payments/models.py`.
+All schema details below are verified directly against the Django models in `backend/users/models.py`, `backend/products/models.py`, `backend/orders/models.py`, `backend/payments/models.py`, `backend/reviews/models.py`, and `backend/communications/models.py`.
 
 ## 1. Entity Relationship Diagram
 
@@ -21,6 +21,7 @@ erDiagram
     users_user ||--o{ reviews_productreview : "submits (product_reviews)"
     products_product ||--o{ reviews_productreview : "has (reviews)"
     users_user ||--o{ users_adminauditlog : "performs (admin_audit_logs)"
+    users_user ||--o{ communications_contactenquiry : "submits (contact_enquiries)"
 ```
 
 ---
@@ -130,6 +131,24 @@ Inherits `AbstractUser` (`id` BigAutoField PK, `password`, `last_login`, `is_sup
 - `moderated_at`: `DateTimeField(null=True, blank=True)`
 - `created_at`, `updated_at`: `DateTimeField`
 - Unique constraint: `UniqueConstraint(fields=['product', 'customer'], name='unique_product_customer_review')`
+
+### `communications_contactenquiry` ([backend/communications/models.py](../../backend/communications/models.py)) — FC-032A
+- `id`: `BigAutoField` PK
+- `user_id`: `ForeignKey(User, on_delete=SET_NULL, null=True, blank=True, related_name='contact_enquiries')` (optional link when submitted by an authenticated user)
+- `name`: `CharField(max_length=120)`
+- `email`: `EmailField(max_length=254, db_index=True)`
+- `subject`: `CharField(max_length=160)`
+- `message`: `TextField(max_length=4000)`
+- `status`: `CharField(max_length=20, choices=['new','in_progress','resolved','archived'], default='new', db_index=True)`
+- `support_email_status`: `CharField(max_length=20, choices=['pending','sent','failed'], default='pending', db_index=True)`
+- `support_notified_at`: `DateTimeField(null=True, blank=True)`
+- `support_email_error`: `CharField(max_length=255, blank=True, default='')` (sanitized short summary, never storing secrets/PII)
+- `acknowledgement_email_status`: `CharField(max_length=20, choices=['pending','sent','failed'], default='pending', db_index=True)`
+- `acknowledgement_sent_at`: `DateTimeField(null=True, blank=True)`
+- `acknowledgement_email_error`: `CharField(max_length=255, blank=True, default='')` (sanitized short summary)
+- `created_at`: `DateTimeField(auto_now_add=True, db_index=True)`
+- `updated_at`: `DateTimeField(auto_now=True)`
+- Ordering: `('-created_at',)`. *(Note: No data-retention period or hard-delete restriction is applied because no organisational retention policy has been defined yet; newsletter subscriber tables are not yet implemented.)*
 
 ---
 

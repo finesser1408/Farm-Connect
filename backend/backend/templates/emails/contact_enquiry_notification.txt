@@ -1,0 +1,16 @@
+{% autoescape off %}FarmConnect — New Contact Enquiry (#{{ enquiry_id }})
+
+A new enquiry has been submitted through the FarmConnect Contact Us form.
+
+Enquiry ID: #{{ enquiry_id }}
+Customer Name: {{ customer_name }}
+Customer Email: {{ customer_email }}
+Subject: {{ subject }}
+Submitted At: {{ submitted_at }}
+
+Message:
+{{ message }}
+
+---
+You can reply directly to this email to respond to {{ customer_name }}.
+{% endautoescape %}

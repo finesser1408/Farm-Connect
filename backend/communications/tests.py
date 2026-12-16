@@ -17,6 +17,10 @@ from rest_framework_simplejwt.tokens import AccessToken
 from backend.email_service import EmailService
 from .admin import ContactEnquiryAdmin
 from .models import ContactEnquiry
+from .throttles import (
+    ContactEnquiryGuestEmailRateThrottle,
+    normalize_guest_email,
+)
 
 User = get_user_model()
 
@@ -99,6 +103,40 @@ class ContactEnquiryAPITests(APITestCase):
         user.delete()
         enquiry.refresh_from_db()
         self.assertIsNone(enquiry.user)
+
+    @patch('communications.api_views.email_service.send_contact_enquiry_acknowledgement')
+    @patch('communications.api_views.email_service.send_contact_enquiry_notification')
+    def test_logged_out_registered_user_can_submit_without_authentication(
+        self,
+        mock_notify,
+        mock_ack,
+    ):
+        mock_notify.return_value = {'success': True, 'message': 'sent'}
+        mock_ack.return_value = {'success': True, 'message': 'sent'}
+
+        User.objects.create_user(
+            username='registered_logged_out',
+            email='registered@example.com',
+            password='StrongPassword123!',
+            user_type='customer',
+        )
+
+        # Submit without any Authorization header using the registered user's email
+        self.client.credentials()
+        payload = {
+            **self.valid_payload,
+            'email': 'registered@example.com',
+        }
+        response = self.client.post(self.url, payload, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIn('id', response.data)
+        self.assertTrue(response.data['acknowledgement_email_sent'])
+        enquiry = ContactEnquiry.objects.get(pk=response.data['id'])
+        self.assertIsNone(enquiry.user)
+        self.assertEqual(enquiry.email, 'registered@example.com')
+        mock_notify.assert_called_once()
+        mock_ack.assert_called_once()
 
     @patch('communications.api_views.email_service.send_contact_enquiry_acknowledgement')
     @patch('communications.api_views.email_service.send_contact_enquiry_notification')
@@ -228,6 +266,311 @@ class ContactEnquiryAPITests(APITestCase):
 
     @patch('communications.api_views.email_service.send_contact_enquiry_acknowledgement')
     @patch('communications.api_views.email_service.send_contact_enquiry_notification')
+    def test_guest_email_quota_is_normalised_and_isolated_behind_shared_nat(
+        self,
+        mock_notify,
+        mock_ack,
+    ):
+        mock_notify.return_value = {'success': True, 'message': 'sent'}
+        mock_ack.return_value = {'success': True, 'message': 'sent'}
+
+        drf_settings = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 2}
+        shared_nat_xff = '192.168.50.1, 192.168.50.119'
+        with override_settings(REST_FRAMEWORK=drf_settings):
+            guest_a_variants = [
+                'Guest.A@Example.com',
+                '  guest.a@example.com  ',
+                'GUEST.A@EXAMPLE.COM',
+                'guest.a@example.com',
+                ' Guest.A@example.COM ',
+                'guest.a@example.com',
+            ]
+            guest_a_responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': email_variant},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=shared_nat_xff,
+                )
+                for email_variant in guest_a_variants
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in guest_a_responses[:5])
+            )
+            self.assertEqual(guest_a_responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+            # Guest B behind the exact same shared NAT IP retains a full independent 5/hour allowance
+            guest_b_responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': 'guest.b@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=shared_nat_xff,
+                )
+                for _ in range(6)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in guest_b_responses[:5])
+            )
+            self.assertEqual(guest_b_responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            self.assertEqual(ContactEnquiry.objects.count(), 10)
+
+    @patch('communications.api_views.email_service.send_contact_enquiry_acknowledgement')
+    @patch('communications.api_views.email_service.send_contact_enquiry_notification')
+    def test_shared_nat_ip_ceiling_blocks_excessive_requests_after_30(
+        self,
+        mock_notify,
+        mock_ack,
+    ):
+        mock_notify.return_value = {'success': True, 'message': 'sent'}
+        mock_ack.return_value = {'success': True, 'message': 'sent'}
+
+        drf_settings = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 2}
+        shared_nat_xff = '192.168.50.1, 192.168.50.119'
+        with override_settings(REST_FRAMEWORK=drf_settings):
+            # 6 distinct guests * 5 enquiries each = 30 valid enquiries behind one shared NAT IP
+            responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': f'guest{idx // 5}@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=shared_nat_xff,
+                )
+                for idx in range(30)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in responses)
+            )
+
+            # Request #31 from the same shared IP is blocked by the 30/hour IP ceiling
+            blocked_response = self.client.post(
+                self.url,
+                {**self.valid_payload, 'email': 'guest_fresh@example.com'},
+                format='json',
+                HTTP_X_FORWARDED_FOR=shared_nat_xff,
+            )
+            self.assertEqual(blocked_response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+            # A visitor from a different real client IP behind the same 2 proxies is unaffected
+            other_ip_response = self.client.post(
+                self.url,
+                {**self.valid_payload, 'email': 'external_visitor@example.com'},
+                format='json',
+                HTTP_X_FORWARDED_FOR='203.0.113.99, 192.168.50.119',
+            )
+            self.assertEqual(other_ip_response.status_code, status.HTTP_201_CREATED)
+
+    @patch('communications.api_views.email_service.send_contact_enquiry_acknowledgement')
+    @patch('communications.api_views.email_service.send_contact_enquiry_notification')
+    def test_authenticated_account_quotas_are_independent_behind_shared_nat(
+        self,
+        mock_notify,
+        mock_ack,
+    ):
+        mock_notify.return_value = {'success': True, 'message': 'sent'}
+        mock_ack.return_value = {'success': True, 'message': 'sent'}
+
+        user_1 = User.objects.create_user(
+            username='nat_user_1',
+            email='nat1@example.com',
+            password='StrongPassword123!',
+            user_type='customer',
+        )
+        user_2 = User.objects.create_user(
+            username='nat_user_2',
+            email='nat2@example.com',
+            password='StrongPassword123!',
+            user_type='customer',
+        )
+
+        drf_settings = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 2}
+        shared_nat_xff = '192.168.50.1, 192.168.50.119'
+        with override_settings(REST_FRAMEWORK=drf_settings):
+            # User 1 varies submitted form email but is still capped at 5/hour by account ID
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {str(AccessToken.for_user(user_1))}')
+            user_1_responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': f'user1_alias{idx}@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=shared_nat_xff,
+                )
+                for idx in range(6)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in user_1_responses[:5])
+            )
+            self.assertEqual(user_1_responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+            # User 2 on the same shared NAT IP has an independent 5/hour account quota
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {str(AccessToken.for_user(user_2))}')
+            user_2_responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': 'nat2@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=shared_nat_xff,
+                )
+                for _ in range(6)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in user_2_responses[:5])
+            )
+            self.assertEqual(user_2_responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    @patch('communications.api_views.email_service.send_contact_enquiry_acknowledgement')
+    @patch('communications.api_views.email_service.send_contact_enquiry_notification')
+    def test_authenticated_and_guest_quotas_are_independent(
+        self,
+        mock_notify,
+        mock_ack,
+    ):
+        mock_notify.return_value = {'success': True, 'message': 'sent'}
+        mock_ack.return_value = {'success': True, 'message': 'sent'}
+
+        user = User.objects.create_user(
+            username='shared_email_user',
+            email='shared@example.com',
+            password='StrongPassword123!',
+            user_type='customer',
+        )
+
+        drf_settings = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 2}
+        shared_nat_xff = '192.168.50.1, 192.168.50.119'
+        with override_settings(REST_FRAMEWORK=drf_settings):
+            # Guest exhausts 5/hour email quota for shared@example.com
+            self.client.credentials()
+            guest_responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': 'shared@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=shared_nat_xff,
+                )
+                for _ in range(6)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in guest_responses[:5])
+            )
+            self.assertEqual(guest_responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+            # Authenticated user on the same IP retains an independent 5/hour account quota
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {str(AccessToken.for_user(user))}')
+            auth_responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': 'shared@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=shared_nat_xff,
+                )
+                for _ in range(6)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in auth_responses[:5])
+            )
+            self.assertEqual(auth_responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    @patch('communications.api_views.email_service.send_contact_enquiry_acknowledgement')
+    @patch('communications.api_views.email_service.send_contact_enquiry_notification')
+    def test_invalid_submissions_do_not_consume_enquiry_quota_but_consume_ip_quota(
+        self,
+        mock_notify,
+        mock_ack,
+    ):
+        mock_notify.return_value = {'success': True, 'message': 'sent'}
+        mock_ack.return_value = {'success': True, 'message': 'sent'}
+
+        drf_settings = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 2}
+        invalid_payload = {
+            'name': 'T',
+            'email': 'not-an-email',
+            'subject': 'Hi',
+            'message': 'Too short',
+        }
+        user = User.objects.create_user(
+            username='invalid_quota_user',
+            email='valid_user@example.com',
+            password='StrongPassword123!',
+            user_type='customer',
+        )
+
+        with override_settings(REST_FRAMEWORK=drf_settings):
+            # 1. Guest: 10 invalid 400s do not consume the 5/hour guest-email quota
+            guest_xff = '203.0.113.10, 192.168.50.119'
+            for _ in range(10):
+                bad_res = self.client.post(
+                    self.url,
+                    {**invalid_payload, 'email': 'guest.valid@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=guest_xff,
+                )
+                self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+            guest_valid_responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': 'guest.valid@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=guest_xff,
+                )
+                for _ in range(6)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in guest_valid_responses[:5])
+            )
+            self.assertEqual(guest_valid_responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+            # 2. Authenticated user: 10 invalid 400s do not consume the 5/hour account quota
+            auth_xff = '203.0.113.11, 192.168.50.119'
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {str(AccessToken.for_user(user))}')
+            for _ in range(10):
+                bad_res = self.client.post(
+                    self.url,
+                    invalid_payload,
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=auth_xff,
+                )
+                self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+            auth_valid_responses = [
+                self.client.post(
+                    self.url,
+                    {**self.valid_payload, 'email': 'valid_user@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=auth_xff,
+                )
+                for _ in range(6)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_201_CREATED for r in auth_valid_responses[:5])
+            )
+            self.assertEqual(auth_valid_responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+            # 3. IP ceiling: 30 invalid 400s exhaust the 30/hour IP quota and block request #31
+            self.client.credentials()
+            flood_xff = '203.0.113.12, 192.168.50.119'
+            for _ in range(30):
+                bad_res = self.client.post(
+                    self.url,
+                    invalid_payload,
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=flood_xff,
+                )
+                self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+            blocked_after_invalid_flood = self.client.post(
+                self.url,
+                {**self.valid_payload, 'email': 'fresh_after_flood@example.com'},
+                format='json',
+                HTTP_X_FORWARDED_FOR=flood_xff,
+            )
+            self.assertEqual(
+                blocked_after_invalid_flood.status_code,
+                status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+    @patch('communications.api_views.email_service.send_contact_enquiry_acknowledgement')
+    @patch('communications.api_views.email_service.send_contact_enquiry_notification')
     def test_trusted_proxy_num_proxies_prevents_xff_spoofing_bypass(
         self,
         mock_notify,
@@ -238,27 +581,27 @@ class ContactEnquiryAPITests(APITestCase):
 
         drf_settings = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 2}
         with override_settings(REST_FRAMEWORK=drf_settings):
-            # Attacker varies client-prepended X-Forwarded-For value on every request,
+            # Attacker varies both client-prepended X-Forwarded-For and guest email on every request,
             # while the two trusted proxies (CloudPanel + farmconnect-nginx) append
             # the real client IP (203.0.113.50) and proxy IP (192.168.50.119).
             responses = [
                 self.client.post(
                     self.url,
-                    self.valid_payload,
+                    {**self.valid_payload, 'email': f'spoof{idx}@example.com'},
                     format='json',
                     HTTP_X_FORWARDED_FOR=f'198.51.100.{idx}, , 203.0.113.50, 192.168.50.119',
                 )
-                for idx in range(6)
+                for idx in range(31)
             ]
             self.assertTrue(
-                all(r.status_code == status.HTTP_201_CREATED for r in responses[:5])
+                all(r.status_code == status.HTTP_201_CREATED for r in responses[:30])
             )
-            self.assertEqual(responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            self.assertEqual(responses[30].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
             # A different real client IP behind the same trusted proxies is not blocked
             other_client_response = self.client.post(
                 self.url,
-                self.valid_payload,
+                {**self.valid_payload, 'email': 'other_client@example.com'},
                 format='json',
                 HTTP_X_FORWARDED_FOR='203.0.113.99, 192.168.50.119',
             )
@@ -275,17 +618,35 @@ class ContactEnquiryAPITests(APITestCase):
             responses = [
                 self.client.post(
                     self.url,
-                    self.valid_payload,
+                    {**self.valid_payload, 'email': f'direct{idx}@example.com'},
                     format='json',
                     REMOTE_ADDR='203.0.113.77',
                     HTTP_X_FORWARDED_FOR=f'10.0.0.{idx}',
                 )
-                for idx in range(6)
+                for idx in range(31)
             ]
             self.assertTrue(
-                all(r.status_code == status.HTTP_201_CREATED for r in responses[:5])
+                all(r.status_code == status.HTTP_201_CREATED for r in responses[:30])
             )
-            self.assertEqual(responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            self.assertEqual(responses[30].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_guest_email_throttle_key_normalises_and_rejects_unsafe_inputs(self):
+        self.assertEqual(normalize_guest_email('  User.Name@Example.COM  '), 'user.name@example.com')
+        self.assertEqual(normalize_guest_email(''), '')
+        self.assertEqual(normalize_guest_email('   '), '')
+        self.assertEqual(normalize_guest_email('bad\r\n@example.com'), '')
+        self.assertEqual(normalize_guest_email('bad @example.com'), '')
+        self.assertEqual(normalize_guest_email(None), '')
+
+        throttle_upper = ContactEnquiryGuestEmailRateThrottle('  User@Example.COM ')
+        throttle_lower = ContactEnquiryGuestEmailRateThrottle('user@example.com')
+        key_upper = throttle_upper.get_cache_key(None, None)
+        key_lower = throttle_lower.get_cache_key(None, None)
+        self.assertEqual(key_upper, key_lower)
+        self.assertNotIn('user@example.com', key_upper)
+
+        unsafe_throttle = ContactEnquiryGuestEmailRateThrottle('evil\nheader@example.com')
+        self.assertIsNone(unsafe_throttle.get_cache_key(None, None))
 
     @override_settings(
         DEBUG=False,

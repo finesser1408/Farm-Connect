@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.urls import reverse
@@ -325,6 +326,31 @@ class PasswordResetAPITests(APITestCase):
             for response in responses[:5]
         ))
         self.assertEqual(responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_password_reset_rate_limit_respects_two_hop_num_proxies(self):
+        drf_settings = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 2}
+        with override_settings(REST_FRAMEWORK=drf_settings):
+            responses = [
+                self.client.post(
+                    self.request_url,
+                    {'email': 'unknown@example.com'},
+                    format='json',
+                    HTTP_X_FORWARDED_FOR=f'198.51.100.{idx}, 203.0.113.50, 192.168.50.119',
+                )
+                for idx in range(6)
+            ]
+            self.assertTrue(
+                all(r.status_code == status.HTTP_200_OK for r in responses[:5])
+            )
+            self.assertEqual(responses[5].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+            other_ip_response = self.client.post(
+                self.request_url,
+                {'email': 'unknown@example.com'},
+                format='json',
+                HTTP_X_FORWARDED_FOR='203.0.113.99, 192.168.50.119',
+            )
+            self.assertEqual(other_ip_response.status_code, status.HTTP_200_OK)
 
 
 class PasswordResetEmailProviderTests(APITestCase):

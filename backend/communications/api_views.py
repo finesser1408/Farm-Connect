@@ -10,12 +10,17 @@ from rest_framework.decorators import (
     permission_classes,
     throttle_classes,
 )
+from rest_framework.exceptions import Throttled
 from rest_framework.response import Response
 
 from backend.email_service import email_service
 from .authentication import OptionalJWTAuthentication
 from .serializers import ContactEnquiryCreateSerializer
-from .throttles import ContactEnquiryRateThrottle
+from .throttles import (
+    ContactEnquiryAccountRateThrottle,
+    ContactEnquiryGuestEmailRateThrottle,
+    ContactEnquiryIPRateThrottle,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,13 +51,14 @@ def _sanitize_delivery_error(raw_message):
 @api_view(['POST'])
 @authentication_classes([OptionalJWTAuthentication])
 @permission_classes([permissions.AllowAny])
-@throttle_classes([ContactEnquiryRateThrottle])
+@throttle_classes([ContactEnquiryIPRateThrottle])
 def create_contact_enquiry(request):
     """
     Public endpoint to submit a Contact Us enquiry.
-    Persists the enquiry to PostgreSQL first, then dispatches internal support
-    notification and customer acknowledgement emails without discarding the
-    saved enquiry if email delivery fails.
+    Applies IP-level throttling (30/hour) to all requests via view throttling,
+    then applies account (5/hour per authenticated user ID) or guest-email
+    (5/hour per normalised validated email) throttling strictly after validation
+    and immediately before persisting the enquiry to PostgreSQL.
     """
     serializer = ContactEnquiryCreateSerializer(data=request.data)
     if not serializer.is_valid():
@@ -63,6 +69,16 @@ def create_contact_enquiry(request):
         if getattr(request, 'user', None) and request.user.is_authenticated
         else None
     )
+
+    if authenticated_user is not None:
+        enquiry_throttle = ContactEnquiryAccountRateThrottle()
+    else:
+        enquiry_throttle = ContactEnquiryGuestEmailRateThrottle(
+            validated_email=serializer.validated_data['email'],
+        )
+
+    if not enquiry_throttle.allow_request(request, None):
+        raise Throttled(wait=enquiry_throttle.wait())
 
     with transaction.atomic():
         enquiry = serializer.save(user=authenticated_user)

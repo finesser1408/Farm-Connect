@@ -97,7 +97,7 @@ describe("FC-032A Contact Enquiry form on About Us", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows loading state, prevents duplicate submissions, displays backend success, and clears fields", async () => {
+  it("shows loading state, prevents duplicate submissions, displays refined success without visible reference number, and clears fields", async () => {
     let resolveSubmission!: (value: {
       id: number;
       status: "new";
@@ -145,9 +145,11 @@ describe("FC-032A Contact Enquiry form on About Us", () => {
     await waitFor(() => {
       const statusBanner = screen.getByRole("status");
       expect(statusBanner).toHaveTextContent(
-        "Thank you for contacting FarmConnect. Your enquiry has been received",
+        "Thank you for contacting FarmConnect! Your enquiry has been received successfully. A confirmation email has been sent to your email inbox. Please check your inbox.",
       );
-      expect(statusBanner).toHaveTextContent("Enquiry Reference: #42");
+      expect(statusBanner).not.toHaveTextContent(/Enquiry Reference/i);
+      expect(statusBanner).not.toHaveTextContent("#42");
+      expect(statusBanner).not.toHaveTextContent("42");
       expect(statusBanner).toHaveAttribute("data-feedback-variant", "success");
       expect(statusBanner).toHaveClass("contact-feedback--success");
     });
@@ -159,7 +161,7 @@ describe("FC-032A Contact Enquiry form on About Us", () => {
     expect(screen.getByRole("button", { name: "Send Message" })).toBeEnabled();
   });
 
-  it("displays a distinct warning banner with enquiry reference when saved but acknowledgement email failed", async () => {
+  it("displays a distinct warning banner confirming receipt without claiming email delivery or leaking SMTP details when acknowledgement fails", async () => {
     mockedSubmit.mockResolvedValueOnce({
       id: 43,
       status: "new",
@@ -179,9 +181,14 @@ describe("FC-032A Contact Enquiry form on About Us", () => {
       expect(statusBanner).toHaveAttribute("data-feedback-variant", "warning");
       expect(statusBanner).toHaveClass("contact-feedback--warning");
       expect(statusBanner).not.toHaveClass("contact-feedback--success");
-      expect(statusBanner).toHaveTextContent("could not send a confirmation email");
-      expect(statusBanner).toHaveTextContent("Enquiry Reference: #43");
+      expect(statusBanner).toHaveTextContent(
+        "Thank you for contacting FarmConnect! Your enquiry has been received, though we could not send a confirmation email right now.",
+      );
       expect(statusBanner).not.toHaveTextContent("confirmation email has been sent");
+      expect(statusBanner).not.toHaveTextContent("Please check your inbox");
+      expect(statusBanner).not.toHaveTextContent(/Enquiry Reference/i);
+      expect(statusBanner).not.toHaveTextContent("#43");
+      expect(statusBanner).not.toHaveTextContent(/smtp/i);
     });
 
     // Enquiry was saved in PostgreSQL, so form inputs clear

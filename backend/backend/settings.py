@@ -135,6 +135,9 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'password_reset': '5/hour',
         'contact_enquiry': '5/hour',
+        'contact_enquiry_ip': '30/hour',
+        'contact_enquiry_account': '5/hour',
+        'contact_enquiry_guest_email': '5/hour',
     },
     'NUM_PROXIES': DRF_NUM_PROXIES,
     'EXCEPTION_HANDLER': 'backend.exceptions.global_exception_handler',

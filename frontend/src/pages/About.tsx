@@ -131,8 +131,13 @@ type ContactFieldErrors = Partial<Record<ContactFieldName, string>>;
 interface ContactFeedbackState {
   type: "idle" | "success" | "warning" | "error";
   message: string;
-  referenceId?: number;
 }
+
+const CONTACT_SUCCESS_MESSAGE =
+  "Thank you for contacting FarmConnect! Your enquiry has been received successfully. A confirmation email has been sent to your email inbox. Please check your inbox.";
+
+const CONTACT_PARTIAL_SUCCESS_MESSAGE =
+  "Thank you for contacting FarmConnect! Your enquiry has been received, though we could not send a confirmation email right now.";
 
 const INITIAL_CONTACT_FORM: ContactFormState = {
   name: "",
@@ -294,12 +299,9 @@ export default function About() {
       setContactErrors({});
       setContactFeedback({
         type: acknowledgementSent ? "success" : "warning",
-        referenceId: response.id,
         message: acknowledgementSent
-          ? response.message ||
-            "Thank you for contacting FarmConnect. Your enquiry has been received, and a confirmation email has been sent to your email address."
-          : response.message ||
-            "Thank you for contacting FarmConnect. Your enquiry has been saved, though we could not send a confirmation email right now.",
+          ? CONTACT_SUCCESS_MESSAGE
+          : CONTACT_PARTIAL_SUCCESS_MESSAGE,
       });
     } catch (error) {
       if (isAxiosError(error)) {
@@ -506,7 +508,6 @@ export default function About() {
           .contact-submit-btn:hover:not(:disabled) { opacity: 0.92; background: hsl(var(--brand-green)); transform: translateY(-1px); box-shadow: var(--shadow-md); }
           .contact-submit-btn:disabled { opacity: 0.7; cursor: not-allowed; transform: none; box-shadow: none; }
           .contact-feedback { margin-top: 14px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 0.88rem; line-height: 1.5; }
-          .contact-feedback-ref { display: block; margin-top: 6px; font-weight: 700; font-size: 0.84rem; }
           .contact-feedback--success { background: #edf7ed; border: 1px solid #b7dfb9; color: #1b5e20; }
           .contact-feedback--warning { background: #fff8e1; border: 1px solid #ffe082; color: #7a4f01; }
           .contact-feedback--error { background: #fdecea; border: 1px solid #f5c2c7; color: #842029; }
@@ -922,14 +923,6 @@ export default function About() {
                       className={`contact-feedback contact-feedback--${contactFeedback.type}`}
                     >
                       <p style={{ margin: 0 }}>{contactFeedback.message}</p>
-                      {typeof contactFeedback.referenceId === "number" && (
-                        <span className="contact-feedback-ref">
-                          Enquiry Reference: #{contactFeedback.referenceId}
-                          {contactFeedback.type === "warning"
-                            ? " (please keep this reference number for follow-up)"
-                            : ""}
-                        </span>
-                      )}
                     </div>
                   )}
                   {contactFeedback.type === "error" && (

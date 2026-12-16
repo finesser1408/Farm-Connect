@@ -10,6 +10,7 @@ import { AuthProvider } from "@/lib/auth-context";
 import { ProductProvider } from "@/lib/product-context";
 import PageLoader from "@/components/PageLoader";
 import RoleProtectedRoute from "@/components/RoleProtectedRoute";
+import RouteCanonical from "@/components/RouteCanonical";
 
 // Lazy loaded pages
 const Index = lazy(() => import("./pages/Index"));
@@ -63,6 +64,7 @@ const App = () => (
             <Toaster />
             <Sonner />
             <BrowserRouter>
+              <RouteCanonical />
               <Suspense fallback={<PageLoader />}>
                 <Routes>
                   <Route path="/" element={<Index />} />

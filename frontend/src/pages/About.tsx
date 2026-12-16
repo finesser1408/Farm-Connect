@@ -1,6 +1,6 @@
 // src/pages/About.tsx
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { isAxiosError } from "axios";
 import {
   Apple,
@@ -213,6 +213,7 @@ function extractBackendFieldErrors(data: unknown): ContactFieldErrors {
 }
 
 export default function About() {
+  const location = useLocation();
   const [openFaqs, setOpenFaqs] = useState<Record<number, boolean>>({});
   const [contactForm, setContactForm] = useState<ContactFormState>(INITIAL_CONTACT_FORM);
   const [contactErrors, setContactErrors] = useState<ContactFieldErrors>({});
@@ -222,6 +223,7 @@ export default function About() {
   });
   const [isSubmittingContact, setIsSubmittingContact] = useState(false);
   const isSubmittingContactRef = useRef(false);
+  const previousHashRef = useRef(location.hash);
 
   const toggleFaq = (index: number) => {
     setOpenFaqs((current) => ({ ...current, [index]: !current[index] }));
@@ -342,6 +344,42 @@ export default function About() {
       setIsSubmittingContact(false);
     }
   };
+
+  // Anchor scrolling for /about#contact (supports cross-page lazy mount, same-page click, direct URL & back/forward)
+  useEffect(() => {
+    const prevHash = previousHashRef.current;
+    previousHashRef.current = location.hash;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = prefersReducedMotion ? "auto" : "smooth";
+
+    if (location.hash === "#contact") {
+      const scrollToContact = () => {
+        const contactSection = document.getElementById("contact");
+        if (contactSection && typeof contactSection.scrollIntoView === "function") {
+          contactSection.scrollIntoView({ behavior, block: "start" });
+        }
+      };
+
+      if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        const frameId = window.requestAnimationFrame(scrollToContact);
+        return () => window.cancelAnimationFrame(frameId);
+      }
+      scrollToContact();
+      return;
+    }
+
+    if (prevHash === "#contact" && location.hash === "" && typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      try {
+        window.scrollTo({ top: 0, behavior });
+      } catch {
+        // Ignore non-browser environments where scrollTo is unimplemented
+      }
+    }
+  }, [location.hash, location.key]);
 
   // Scroll animations
   useEffect(() => {
@@ -483,6 +521,7 @@ export default function About() {
           .newsletter-form .btn:hover { background: var(--green-50); }
           .newsletter-msg { margin-top: 14px; font-size: 0.88rem; min-height: 1.4em; }
           .contact { background: var(--gray-100); }
+          #contact { scroll-margin-top: 80px; }
           .contact-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
           @media (max-width: 680px) { .contact-inner { grid-template-columns: 1fr; } }
           .contact-info h3 { font-size: 1.1rem; font-weight: 700; color: var(--green-700); margin-bottom: 20px; }

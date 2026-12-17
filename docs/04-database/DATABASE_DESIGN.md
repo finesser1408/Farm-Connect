@@ -148,7 +148,24 @@ Inherits `AbstractUser` (`id` BigAutoField PK, `password`, `last_login`, `is_sup
 - `acknowledgement_email_error`: `CharField(max_length=255, blank=True, default='')` (sanitized short summary)
 - `created_at`: `DateTimeField(auto_now_add=True, db_index=True)`
 - `updated_at`: `DateTimeField(auto_now=True)`
-- Ordering: `('-created_at',)`. *(Note: No data-retention period or hard-delete restriction is applied because no organisational retention policy has been defined yet; newsletter subscriber tables are not yet implemented.)*
+- Ordering: `('-created_at',)`. *(Note: No data-retention period or hard-delete restriction is applied because no organisational retention policy has been defined yet.)*
+
+### `communications_newslettersubscriber` ([backend/communications/models.py](../../backend/communications/models.py)) — FC-032B2–B6 *(Applied in `farmconnect_dev` — Not Yet Applied to Production)*
+- `id`: `BigAutoField` PK
+- `user_id`: `ForeignKey(User, on_delete=SET_NULL, null=True, blank=True, related_name='newsletter_subscriptions')`
+- `email`: `EmailField(max_length=254, unique=True)` (normalized to trimmed lowercase)
+- `status`: `CharField(max_length=20, choices=['pending','confirmed','unsubscribed'], default='pending', db_index=True)`
+- `confirmation_token_hash`: `CharField(max_length=64, blank=True, default='')` (domain-separated SHA-256 hex digest; indexed via partial unique index `uniq_newsletter_confirm_token_hash` when non-empty; cleared on confirm/unsubscribe/expiry)
+- `confirmation_expires_at`: `DateTimeField(null=True, blank=True, db_index=True)` (24-hour TTL)
+- `confirmation_sent_at`: `DateTimeField(null=True, blank=True)`
+- `confirmation_email_status`: `CharField(max_length=20, choices=['pending','sent','failed'], default='pending', db_index=True)`
+- `confirmation_email_error`: `CharField(max_length=255, blank=True, default='')`
+- `unsubscribe_token_hash`: `CharField(max_length=64, unique=True)` (domain-separated SHA-256 hex digest)
+- `confirmed_at`: `DateTimeField(null=True, blank=True)` (strictly `NULL` unless `status='confirmed'`)
+- `unsubscribed_at`: `DateTimeField(null=True, blank=True)` (strictly non-null when `status='unsubscribed'`)
+- `source`: `CharField(max_length=50, blank=True, default='about_page')`
+- `created_at`, `updated_at`: `DateTimeField`
+- Constraints: `uniq_newsletter_subscriber_lower_email` (`UniqueConstraint(Lower('email'))`), `uniq_newsletter_confirm_token_hash` (partial unique when non-empty), `chk_newsletter_valid_status`, `chk_newsletter_nonempty_unsub_token`, `chk_newsletter_confirm_token_expiry_pair`, `chk_newsletter_confirmed_state`, `chk_newsletter_unsubscribed_state`, and `chk_newsletter_pending_state`. Ordering: `('-created_at',)`. *(No automatic retention or deletion policy applied.)*
 
 ---
 

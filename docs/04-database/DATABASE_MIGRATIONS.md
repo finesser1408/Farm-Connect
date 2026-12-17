@@ -22,7 +22,8 @@
 | `payments` | `0001_initial` | Creates `Payment` |
 | `reviews` | `0001_initial` | Creates `PlatformTestimonial` and `ProductReview` with uniqueness constraints |
 | `reviews` | `0002_alter_productreview_customer_and_more` | Changes `ProductReview.customer` & `ProductReview.product` `on_delete` to `PROTECT` (`sqlmigrate` is SQL no-op; dev DB only) |
-| `communications` | `0001_initial` | Additive migration creating `ContactEnquiry` (`FC-032A`; verified in isolated test DB; **NOT applied to production `farmconnect-db`**) |
+| `communications` | `0001_initial` | Additive migration creating `ContactEnquiry` (`FC-032A`; applied to both `farmconnect_dev` and production `farmconnect_db`) |
+| `communications` | `0002_newslettersubscriber` | Additive, reversible migration creating `NewsletterSubscriber` with case-insensitive `Lower('email')` uniqueness, partial confirmation token uniqueness, and 6 lifecycle `CheckConstraint`s (`FC-032B2`/`FC-032B2A`; backed up, applied & UAT-verified in `farmconnect_dev` during `FC-032B5`/`FC-032B6`; **NOT yet applied to production `farmconnect-db`**) |
 
 Current status: `makemigrations --check --dry-run` reports **No changes detected**.
 

@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import ContactEnquiry
+from .models import ContactEnquiry, NewsletterSubscriber
 
 
 @admin.register(ContactEnquiry)
@@ -122,3 +122,99 @@ class ContactEnquiryAdmin(admin.ModelAdmin):
     def mark_archived(self, request, queryset):
         updated = queryset.update(status='archived')
         self.message_user(request, f'{updated} enquiry(ies) marked as Archived.')
+
+
+@admin.register(NewsletterSubscriber)
+class NewsletterSubscriberAdmin(admin.ModelAdmin):
+    list_display = (
+        'id',
+        'email',
+        'status_badge',
+        'confirmation_delivery_badge',
+        'confirmed_at',
+        'unsubscribed_at',
+        'created_at',
+    )
+    list_filter = (
+        'status',
+        'confirmation_email_status',
+        'source',
+        'created_at',
+    )
+    search_fields = ('email',)
+    readonly_fields = (
+        'user',
+        'email',
+        'status',
+        'source',
+        'confirmation_token_hash',
+        'confirmation_expires_at',
+        'confirmation_sent_at',
+        'confirmation_email_status',
+        'confirmation_email_error',
+        'unsubscribe_token_hash',
+        'confirmed_at',
+        'unsubscribed_at',
+        'created_at',
+        'updated_at',
+    )
+    ordering = ('-created_at',)
+    list_per_page = 25
+
+    fieldsets = (
+        ('Subscriber Details', {
+            'fields': ('user', 'email', 'status', 'source'),
+        }),
+        ('Double Opt-In & Confirmation Delivery', {
+            'fields': (
+                'confirmation_email_status',
+                'confirmation_sent_at',
+                'confirmation_expires_at',
+                'confirmation_email_error',
+                'confirmed_at',
+                'unsubscribed_at',
+            ),
+        }),
+        ('Token Digests (Read-Only Hashes)', {
+            'fields': ('confirmation_token_hash', 'unsubscribe_token_hash'),
+            'classes': ('collapse',),
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',),
+        }),
+    )
+
+    def has_add_permission(self, request):
+        # Prevent bypassing double opt-in via manual Admin creation.
+        return False
+
+    @admin.display(description='Status', ordering='status')
+    def status_badge(self, obj):
+        colours = {
+            'pending': ('#fef3c7', '#92400e'),
+            'confirmed': ('#d1fae5', '#065f46'),
+            'unsubscribed': ('#f3f4f6', '#374151'),
+        }
+        bg, fg = colours.get(obj.status, ('#f3f4f6', '#374151'))
+        return format_html(
+            '<span style="background:{};color:{};padding:2px 10px;border-radius:12px;font-size:11px;font-weight:600;">{}</span>',
+            bg,
+            fg,
+            obj.get_status_display(),
+        )
+
+    @admin.display(description='Confirmation Email', ordering='confirmation_email_status')
+    def confirmation_delivery_badge(self, obj):
+        colours = {
+            'sent': ('#d1fae5', '#065f46'),
+            'pending': ('#fef3c7', '#92400e'),
+            'failed': ('#fee2e2', '#991b1b'),
+        }
+        bg, fg = colours.get(obj.confirmation_email_status, ('#f3f4f6', '#374151'))
+        return format_html(
+            '<span style="background:{};color:{};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">{}</span>',
+            bg,
+            fg,
+            obj.get_confirmation_email_status_display(),
+        )

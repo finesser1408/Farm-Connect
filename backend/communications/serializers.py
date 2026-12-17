@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import ContactEnquiry
+from .models import ContactEnquiry, normalize_subscriber_email
 
 
 HEADER_INJECTION_CHARS = ('\r', '\n', '\x00')
@@ -117,4 +117,67 @@ class ContactEnquiryCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Please enter your message.')
         if len(cleaned) < 10:
             raise serializers.ValidationError('Message must be at least 10 characters long.')
+        return cleaned
+
+
+class NewsletterSubscribeSerializer(serializers.Serializer):
+    """Validates and normalizes public newsletter subscription requests (FC-032B3)."""
+
+    email = serializers.EmailField(
+        max_length=254,
+        trim_whitespace=False,
+        error_messages={
+            'required': 'Please enter your email address.',
+            'blank': 'Please enter your email address.',
+            'invalid': 'Please enter a valid email address.',
+            'max_length': 'Email address must be 254 characters or fewer.',
+        },
+    )
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            raw_email = data.get('email')
+            if isinstance(raw_email, str) and any(ch in raw_email for ch in HEADER_INJECTION_CHARS):
+                raise serializers.ValidationError(
+                    {'email': ['Email contains invalid line-break or control characters.']}
+                )
+            normalized = dict(data)
+            if isinstance(raw_email, str):
+                normalized['email'] = raw_email.strip().lower()
+            data = normalized
+        return super().to_internal_value(data)
+
+    def validate_email(self, value):
+        _reject_header_injection(value, 'Email')
+        cleaned = normalize_subscriber_email(value)
+        if not cleaned:
+            raise serializers.ValidationError('Please enter your email address.')
+        return cleaned
+
+
+class NewsletterTokenSerializer(serializers.Serializer):
+    """Validates presence and basic safety of raw confirmation/unsubscribe tokens."""
+
+    token = serializers.CharField(
+        max_length=256,
+        trim_whitespace=False,
+        error_messages={
+            'required': 'A valid token is required.',
+            'blank': 'A valid token is required.',
+            'max_length': 'This link token is invalid.',
+        },
+    )
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            raw_token = data.get('token')
+            if isinstance(raw_token, str) and any(ch in raw_token for ch in HEADER_INJECTION_CHARS):
+                raise serializers.ValidationError({'token': ['This link token is invalid.']})
+        return super().to_internal_value(data)
+
+    def validate_token(self, value):
+        _reject_header_injection(value, 'Token')
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError('A valid token is required.')
         return cleaned

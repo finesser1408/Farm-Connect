@@ -55,7 +55,7 @@ ALLOWED_HOSTS = [
 ]
 
 # Frontend URL
-FRONTEND_URL = os.environ.get('FRONTEND_URL', 'https://farmconnect.zchpc.ac.zw').rstrip('/')
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'https://farmconnect.hpc.ac.zw').rstrip('/')
 
 # Security & Proxy Settings
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
@@ -138,6 +138,9 @@ REST_FRAMEWORK = {
         'contact_enquiry_ip': '30/hour',
         'contact_enquiry_account': '5/hour',
         'contact_enquiry_guest_email': '5/hour',
+        'newsletter_subscribe_ip': '30/hour',
+        'newsletter_subscribe_email': '3/hour',
+        'newsletter_action_ip': '30/hour',
     },
     'NUM_PROXIES': DRF_NUM_PROXIES,
     'EXCEPTION_HANDLER': 'backend.exceptions.global_exception_handler',
@@ -343,6 +346,13 @@ if _raw_contact_timeout is None or _raw_contact_timeout <= 0:
     )
 CONTACT_FORM_EMAIL_TIMEOUT = _raw_contact_timeout
 CONTACT_EMAIL_TIMEOUT = CONTACT_FORM_EMAIL_TIMEOUT
+
+_raw_newsletter_timeout = _env_int('NEWSLETTER_EMAIL_TIMEOUT', default=8)
+if _raw_newsletter_timeout is None or _raw_newsletter_timeout <= 0:
+    raise ImproperlyConfigured(
+        'NEWSLETTER_EMAIL_TIMEOUT must be a positive integer.'
+    )
+NEWSLETTER_EMAIL_TIMEOUT = _raw_newsletter_timeout
 
 if CONTACT_FORM_EMAIL_PROVIDER == 'smtp':
     if (

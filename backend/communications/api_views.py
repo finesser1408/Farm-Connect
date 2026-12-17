@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import quote
 
 from django.conf import settings
 from django.db import transaction
@@ -15,11 +16,19 @@ from rest_framework.response import Response
 
 from backend.email_service import email_service
 from .authentication import OptionalJWTAuthentication
-from .serializers import ContactEnquiryCreateSerializer
+from .models import NewsletterSubscriber
+from .serializers import (
+    ContactEnquiryCreateSerializer,
+    NewsletterSubscribeSerializer,
+    NewsletterTokenSerializer,
+)
 from .throttles import (
     ContactEnquiryAccountRateThrottle,
     ContactEnquiryGuestEmailRateThrottle,
     ContactEnquiryIPRateThrottle,
+    NewsletterActionIPRateThrottle,
+    NewsletterSubscribeEmailRateThrottle,
+    NewsletterSubscribeIPRateThrottle,
 )
 
 logger = logging.getLogger(__name__)
@@ -177,4 +186,215 @@ def create_contact_enquiry(request):
             'message': response_message,
         },
         status=status.HTTP_201_CREATED,
+    )
+
+
+NEWSLETTER_NEUTRAL_SUBSCRIBE_MESSAGE = (
+    'If this email address is eligible to subscribe, a confirmation link has been '
+    'sent to your inbox. Please check your email within 24 hours to confirm your '
+    'subscription.'
+)
+
+
+def _newsletter_neutral_subscribe_response():
+    return Response(
+        {
+            'status': 'pending_confirmation',
+            'message': NEWSLETTER_NEUTRAL_SUBSCRIBE_MESSAGE,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+def _build_newsletter_frontend_urls(raw_confirm_token, raw_unsubscribe_token):
+    frontend_url = getattr(
+        settings,
+        'FRONTEND_URL',
+        'https://farmconnect.hpc.ac.zw',
+    ).rstrip('/')
+    confirm_url = f"{frontend_url}/newsletter/confirm?token={quote(raw_confirm_token, safe='')}"
+    unsubscribe_url = (
+        f"{frontend_url}/newsletter/unsubscribe?token={quote(raw_unsubscribe_token, safe='')}"
+    )
+    return confirm_url, unsubscribe_url
+
+
+@api_view(['POST'])
+@authentication_classes([OptionalJWTAuthentication])
+@permission_classes([permissions.AllowAny])
+@throttle_classes([NewsletterSubscribeIPRateThrottle])
+def subscribe_newsletter(request):
+    """
+    Public endpoint to initiate or resend a double opt-in newsletter subscription.
+    Delegates subscriber creation/token rotation to NewsletterSubscriber.register_subscription(),
+    persists before sending confirmation email, records internal delivery status scoped to
+    the exact pending token cycle, and returns one uniform privacy-preserving neutral
+    response regardless of subscriber state or SMTP outcome.
+    """
+    serializer = NewsletterSubscribeSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    validated_email = serializer.validated_data['email']
+
+    email_throttle = NewsletterSubscribeEmailRateThrottle(validated_email=validated_email)
+    if not email_throttle.allow_request(request, None):
+        raise Throttled(wait=email_throttle.wait())
+
+    authenticated_user = (
+        request.user
+        if getattr(request, 'user', None) and request.user.is_authenticated
+        else None
+    )
+
+    subscriber, raw_confirm_token, raw_unsubscribe_token, should_send_email = (
+        NewsletterSubscriber.register_subscription(
+            email=validated_email,
+            user=authenticated_user,
+            source='about_page',
+        )
+    )
+
+    if not should_send_email:
+        return _newsletter_neutral_subscribe_response()
+
+    confirm_url, unsubscribe_url = _build_newsletter_frontend_urls(
+        raw_confirm_token,
+        raw_unsubscribe_token,
+    )
+
+    delivery_status = 'failed'
+    sent_at = None
+    delivery_error = ''
+
+    try:
+        send_result = email_service.send_newsletter_confirmation(
+            subscriber=subscriber,
+            confirm_url=confirm_url,
+            unsubscribe_url=unsubscribe_url,
+        )
+        if send_result.get('success'):
+            delivery_status = 'sent'
+            sent_at = timezone.now()
+            delivery_error = ''
+        else:
+            delivery_status = 'failed'
+            delivery_error = _sanitize_delivery_error(send_result.get('message'))
+            logger.error(
+                'Newsletter subscriber #%s confirmation email failed',
+                subscriber.pk,
+            )
+    except Exception:
+        delivery_status = 'failed'
+        delivery_error = 'Unexpected error while sending confirmation email.'
+        logger.error(
+            'Newsletter subscriber #%s confirmation email raised an unexpected error',
+            subscriber.pk,
+        )
+    finally:
+        update_kwargs = {
+            'confirmation_email_status': delivery_status,
+            'confirmation_email_error': delivery_error,
+            'updated_at': timezone.now(),
+        }
+        if sent_at is not None:
+            update_kwargs['confirmation_sent_at'] = sent_at
+        try:
+            NewsletterSubscriber.objects.filter(
+                pk=subscriber.pk,
+                status='pending',
+                confirmation_token_hash=subscriber.confirmation_token_hash,
+            ).update(**update_kwargs)
+        except Exception:
+            logger.error(
+                'Failed to persist confirmation delivery status for newsletter subscriber #%s',
+                subscriber.pk,
+            )
+
+    return _newsletter_neutral_subscribe_response()
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([permissions.AllowAny])
+@throttle_classes([NewsletterActionIPRateThrottle])
+def confirm_newsletter_subscription(request):
+    """
+    Explicit POST endpoint to consume a single-use 24-hour confirmation token.
+    GET requests are rejected with 405 Method Not Allowed to prevent scanner prefetching.
+    """
+    serializer = NewsletterTokenSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    outcome, _ = NewsletterSubscriber.confirm_by_token(
+        serializer.validated_data['token'],
+    )
+
+    if outcome == 'confirmed':
+        return Response(
+            {
+                'status': 'confirmed',
+                'message': (
+                    'Your FarmConnect newsletter subscription is now confirmed. '
+                    'Thank you for subscribing!'
+                ),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    if outcome == 'expired':
+        return Response(
+            {
+                'code': 'token_expired',
+                'message': (
+                    'This confirmation link has expired. Confirmation links are valid '
+                    'for 24 hours. Please enter your email address again to request a '
+                    'new confirmation link.'
+                ),
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return Response(
+        {
+            'code': 'token_invalid',
+            'message': 'This confirmation link is invalid or has already been used.',
+        },
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([permissions.AllowAny])
+@throttle_classes([NewsletterActionIPRateThrottle])
+def unsubscribe_newsletter(request):
+    """
+    Explicit POST endpoint to unsubscribe using a dedicated unsubscribe token.
+    GET requests are rejected with 405 Method Not Allowed to prevent scanner prefetching.
+    """
+    serializer = NewsletterTokenSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    outcome, _ = NewsletterSubscriber.unsubscribe_by_token(
+        serializer.validated_data['token'],
+    )
+
+    if outcome == 'unsubscribed':
+        return Response(
+            {
+                'status': 'unsubscribed',
+                'message': 'You have been unsubscribed from FarmConnect newsletter updates.',
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    return Response(
+        {
+            'code': 'token_invalid',
+            'message': 'This unsubscribe link is invalid.',
+        },
+        status=status.HTTP_400_BAD_REQUEST,
     )

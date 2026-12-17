@@ -772,6 +772,58 @@ class EmailService:
             timeout=timeout,
         )
 
+    def _resolve_newsletter_timeout(self, timeout=None):
+        return self._resolve_timeout(
+            timeout=timeout,
+            fallback_setting='NEWSLETTER_EMAIL_TIMEOUT',
+            default=8,
+        )
+
+    def send_newsletter_confirmation(
+        self,
+        subscriber,
+        confirm_url,
+        unsubscribe_url,
+        timeout=None,
+    ):
+        """
+        Send a double opt-in newsletter confirmation email containing a 24-hour
+        confirmation link and a working unsubscribe link, reusing the existing
+        organisational SMTP transport with bounded timeout.
+        """
+        support_email = self._get_contact_notification_email()
+        expires_at = self._format_email_timestamp(subscriber.confirmation_expires_at)
+        newsletter_timeout = self._resolve_newsletter_timeout(timeout=timeout)
+
+        context = {
+            'subscriber_email': subscriber.email,
+            'confirm_url': confirm_url,
+            'unsubscribe_url': unsubscribe_url,
+            'expires_at': expires_at,
+            'support_email': support_email,
+        }
+
+        html_content = render_to_string(
+            'emails/newsletter_confirmation.html',
+            context,
+        )
+        text_content = render_to_string(
+            'emails/newsletter_confirmation.txt',
+            context,
+        )
+        email_subject = self._clean_header_value(
+            'Confirm your FarmConnect newsletter subscription'
+        )
+
+        return self._send_contact_email(
+            to_email=subscriber.email,
+            subject=email_subject,
+            html_content=html_content,
+            text_content=text_content,
+            reply_to=support_email,
+            timeout=newsletter_timeout,
+        )
+
 
 # Global email service instance
 email_service = EmailService()

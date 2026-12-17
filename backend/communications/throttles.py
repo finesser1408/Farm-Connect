@@ -20,13 +20,12 @@ def normalize_guest_email(email):
     return cleaned
 
 
-class ContactEnquiryIPRateThrottle(SimpleRateThrottle):
+class TrustedProxyIPRateThrottle(SimpleRateThrottle):
     """
-    Applies a 30/hour request ceiling per actual client IP across all Contact Us
-    POST requests (both valid and invalid).
+    Base IP throttle that extracts the real client IP safely when
+    REST_FRAMEWORK['NUM_PROXIES'] is configured (ignoring client-prepended
+    X-Forwarded-For entries and empty segments).
     """
-
-    scope = 'contact_enquiry_ip'
 
     def get_ident(self, request):
         """
@@ -57,6 +56,15 @@ class ContactEnquiryIPRateThrottle(SimpleRateThrottle):
             'scope': self.scope,
             'ident': ident,
         }
+
+
+class ContactEnquiryIPRateThrottle(TrustedProxyIPRateThrottle):
+    """
+    Applies a 30/hour request ceiling per actual client IP across all Contact Us
+    POST requests (both valid and invalid).
+    """
+
+    scope = 'contact_enquiry_ip'
 
 
 class ContactEnquiryAccountRateThrottle(SimpleRateThrottle):
@@ -103,3 +111,44 @@ class ContactEnquiryGuestEmailRateThrottle(SimpleRateThrottle):
 
 # Backward-compatible alias for the view-level IP throttle
 ContactEnquiryRateThrottle = ContactEnquiryIPRateThrottle
+
+
+class NewsletterSubscribeIPRateThrottle(TrustedProxyIPRateThrottle):
+    """
+    Applies a 30/hour request ceiling per actual client IP across all
+    POST /newsletter/subscribe/ requests (valid and invalid).
+    """
+
+    scope = 'newsletter_subscribe_ip'
+
+
+class NewsletterSubscribeEmailRateThrottle(SimpleRateThrottle):
+    """
+    Applies a 3/hour limit per SHA-256 normalized subscriber email address,
+    enforced strictly after serializer validation and prior to DB writes.
+    """
+
+    scope = 'newsletter_subscribe_email'
+
+    def __init__(self, validated_email=''):
+        super().__init__()
+        self.validated_email = validated_email
+
+    def get_cache_key(self, request, view):
+        normalized_email = normalize_guest_email(self.validated_email)
+        if not normalized_email:
+            return None
+        email_digest = hashlib.sha256(normalized_email.encode('utf-8')).hexdigest()
+        return self.cache_format % {
+            'scope': self.scope,
+            'ident': f'email_{email_digest}',
+        }
+
+
+class NewsletterActionIPRateThrottle(TrustedProxyIPRateThrottle):
+    """
+    Applies a 30/hour request ceiling per actual client IP on
+    POST /newsletter/confirm/ and POST /newsletter/unsubscribe/.
+    """
+
+    scope = 'newsletter_action_ip'

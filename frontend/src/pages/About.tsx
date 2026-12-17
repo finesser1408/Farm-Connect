@@ -139,6 +139,9 @@ const CONTACT_SUCCESS_MESSAGE =
 const CONTACT_PARTIAL_SUCCESS_MESSAGE =
   "Thank you for contacting FarmConnect! Your enquiry has been received, though we could not send a confirmation email right now.";
 
+const NEWSLETTER_DEFAULT_NEUTRAL_MESSAGE =
+  "If this email address is eligible to subscribe, a confirmation link has been sent to your inbox. Please check your email within 24 hours to confirm your subscription.";
+
 const INITIAL_CONTACT_FORM: ContactFormState = {
   name: "",
   email: "",
@@ -147,6 +150,48 @@ const INITIAL_CONTACT_FORM: ContactFormState = {
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HEADER_INJECTION_PATTERN = /[\r\n\0]/;
+
+interface NewsletterFeedbackState {
+  type: "idle" | "success" | "error";
+  message: string;
+}
+
+function validateNewsletterEmail(rawEmail: string): string | null {
+  if (HEADER_INJECTION_PATTERN.test(rawEmail)) {
+    return "Please enter a valid email address.";
+  }
+  const email = rawEmail.trim();
+  if (!email) {
+    return "Please enter your email address.";
+  }
+  if (email.length > 254) {
+    return "Email address must be 254 characters or fewer.";
+  }
+  if (!EMAIL_PATTERN.test(email)) {
+    return "Please enter a valid email address.";
+  }
+  return null;
+}
+
+function extractNewsletterBackendError(data: unknown): string | null {
+  if (!data || typeof data !== "object") {
+    return null;
+  }
+  const source =
+    "errors" in data && data.errors && typeof data.errors === "object"
+      ? (data.errors as Record<string, unknown>)
+      : (data as Record<string, unknown>);
+
+  const emailError = source.email;
+  if (Array.isArray(emailError) && typeof emailError[0] === "string" && emailError[0].trim()) {
+    return emailError[0].trim();
+  }
+  if (typeof emailError === "string" && emailError.trim()) {
+    return emailError.trim();
+  }
+  return null;
+}
 
 function validateContactForm(values: ContactFormState): ContactFieldErrors {
   const errors: ContactFieldErrors = {};
@@ -223,33 +268,92 @@ export default function About() {
   });
   const [isSubmittingContact, setIsSubmittingContact] = useState(false);
   const isSubmittingContactRef = useRef(false);
+  const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [newsletterError, setNewsletterError] = useState("");
+  const [newsletterFeedback, setNewsletterFeedback] = useState<NewsletterFeedbackState>({
+    type: "idle",
+    message: "",
+  });
+  const [isSubmittingNewsletter, setIsSubmittingNewsletter] = useState(false);
+  const isSubmittingNewsletterRef = useRef(false);
   const previousHashRef = useRef(location.hash);
 
   const toggleFaq = (index: number) => {
     setOpenFaqs((current) => ({ ...current, [index]: !current[index] }));
   };
 
-  // Newsletter subscription
-  const subscribeNewsletter = (e: React.FormEvent) => {
+  const handleNewsletterEmailChange = (value: string) => {
+    setNewsletterEmail(value);
+    if (newsletterError) {
+      setNewsletterError("");
+    }
+    if (newsletterFeedback.type !== "idle") {
+      setNewsletterFeedback({ type: "idle", message: "" });
+    }
+  };
+
+  // Newsletter subscription (FC-032B4)
+  const subscribeNewsletter = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const form = e.target as HTMLFormElement;
-    const input = form.querySelector('input[type="email"]') as HTMLInputElement;
-    const msg = document.getElementById("nl-msg");
-    const email = input?.value?.trim() || "";
-    const valid = EMAIL_PATTERN.test(email);
-    if (!email) {
-      if (msg) msg.textContent = "Please enter your email address.";
+    if (isSubmittingNewsletterRef.current) {
       return;
     }
-    if (!valid) {
-      if (msg) msg.textContent = "Please enter a valid email address.";
+
+    const validationError = validateNewsletterEmail(newsletterEmail);
+    if (validationError) {
+      setNewsletterError(validationError);
+      setNewsletterFeedback({ type: "error", message: validationError });
       return;
     }
-    if (msg) {
-      msg.textContent = "Thank you for your interest in FarmConnect updates.";
-      msg.style.color = "#2e7a32";
+
+    isSubmittingNewsletterRef.current = true;
+    setIsSubmittingNewsletter(true);
+    setNewsletterError("");
+    setNewsletterFeedback({ type: "idle", message: "" });
+
+    try {
+      const response = await communicationsService.subscribeNewsletter({
+        email: newsletterEmail.trim(),
+      });
+      setNewsletterEmail("");
+      setNewsletterError("");
+      setNewsletterFeedback({
+        type: "success",
+        message: response.message?.trim() || NEWSLETTER_DEFAULT_NEUTRAL_MESSAGE,
+      });
+    } catch (error) {
+      if (isAxiosError(error)) {
+        const statusCode = error.response?.status;
+        if (statusCode === 429) {
+          setNewsletterFeedback({
+            type: "error",
+            message: "Too many subscription requests recently. Please wait before trying again.",
+          });
+        } else if (statusCode === 400) {
+          const backendError =
+            extractNewsletterBackendError(error.response?.data) ||
+            "Please enter a valid email address.";
+          setNewsletterError(backendError);
+          setNewsletterFeedback({
+            type: "error",
+            message: backendError,
+          });
+        } else {
+          setNewsletterFeedback({
+            type: "error",
+            message: "We could not process your subscription request right now. Please try again later.",
+          });
+        }
+      } else {
+        setNewsletterFeedback({
+          type: "error",
+          message: "We could not process your subscription request right now. Please try again later.",
+        });
+      }
+    } finally {
+      isSubmittingNewsletterRef.current = false;
+      setIsSubmittingNewsletter(false);
     }
-    input.value = "";
   };
 
   const handleContactFieldChange = (field: ContactFieldName, value: string) => {
@@ -356,23 +460,29 @@ export default function About() {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const behavior: ScrollBehavior = prefersReducedMotion ? "auto" : "smooth";
 
-    if (location.hash === "#contact") {
-      const scrollToContact = () => {
-        const contactSection = document.getElementById("contact");
-        if (contactSection && typeof contactSection.scrollIntoView === "function") {
-          contactSection.scrollIntoView({ behavior, block: "start" });
+    if (location.hash === "#contact" || location.hash === "#newsletter") {
+      const targetId = location.hash.slice(1);
+      const scrollToTarget = () => {
+        const targetSection = document.getElementById(targetId);
+        if (targetSection && typeof targetSection.scrollIntoView === "function") {
+          targetSection.scrollIntoView({ behavior, block: "start" });
         }
       };
 
       if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
-        const frameId = window.requestAnimationFrame(scrollToContact);
+        const frameId = window.requestAnimationFrame(scrollToTarget);
         return () => window.cancelAnimationFrame(frameId);
       }
-      scrollToContact();
+      scrollToTarget();
       return;
     }
 
-    if (prevHash === "#contact" && location.hash === "" && typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    if (
+      (prevHash === "#contact" || prevHash === "#newsletter") &&
+      location.hash === "" &&
+      typeof window !== "undefined" &&
+      typeof window.scrollTo === "function"
+    ) {
       try {
         window.scrollTo({ top: 0, behavior });
       } catch {
@@ -511,15 +621,32 @@ export default function About() {
           .faq-answer p { padding-bottom: 18px; font-size: 0.92rem; color: var(--gray-600); line-height: 1.7; }
           .faq-item.open .faq-answer { max-height: 360px; }
           .faq-item.open .faq-icon { transform: rotate(45deg); background: var(--green-600); color: var(--white); }
-          .newsletter { background: linear-gradient(135deg, var(--green-400) 0%, var(--green-700) 100%); color: var(--white); padding: 72px 20px; text-align: center; }
-          .newsletter h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 800; margin-bottom: 10px; }
-          .newsletter p { font-size: 1rem; opacity: 0.9; margin-bottom: 32px; }
-          .newsletter-form { display: flex; gap: 12px; max-width: 480px; margin: 0 auto; flex-wrap: wrap; justify-content: center; }
-          .newsletter-form input { flex: 1; min-width: 220px; padding: 14px 20px; border-radius: var(--radius-md); border: 2px solid transparent; font-size: 0.95rem; outline: none; font-family: var(--font); transition: border-color var(--transition); color: var(--gray-800); }
-          .newsletter-form input:focus { border-color: var(--amber-400); }
-          .newsletter-form .btn { flex-shrink: 0; background: var(--white); color: var(--green-700); font-weight: 700; }
-          .newsletter-form .btn:hover { background: var(--green-50); }
-          .newsletter-msg { margin-top: 14px; font-size: 0.88rem; min-height: 1.4em; }
+          .newsletter { background: linear-gradient(135deg, hsl(var(--brand-green)) 0%, #193b28 100%); color: hsl(var(--brand-green-foreground)); padding: 72px 20px; text-align: center; }
+          #newsletter { scroll-margin-top: 80px; }
+          .newsletter h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 800; margin-bottom: 10px; color: hsl(var(--brand-green-foreground)); }
+          .newsletter-lead { font-size: 1rem; opacity: 0.94; margin: 0 auto 24px; max-width: 560px; }
+          .newsletter-form { display: flex; gap: 12px; max-width: 500px; margin: 0 auto; flex-wrap: wrap; justify-content: center; }
+          .newsletter-form input { flex: 1; min-width: 220px; padding: 13px 18px; border-radius: var(--radius-md); border: 2px solid transparent; font-size: 0.95rem; outline: none; font-family: var(--font); transition: border-color var(--transition), box-shadow var(--transition); background: var(--white); color: var(--gray-800); }
+          .newsletter-form input::placeholder { color: var(--gray-600); }
+          .newsletter-form input:focus-visible { border-color: #f9a825; box-shadow: 0 0 0 3px rgba(249, 168, 37, 0.32); }
+          .newsletter-form input[aria-invalid="true"] { border-color: #fca5a5; }
+          .newsletter-form input:disabled { opacity: 0.78; cursor: not-allowed; }
+          .newsletter-form .newsletter-submit-btn { flex-shrink: 0; background: var(--white); color: hsl(var(--brand-green)); font-weight: 700; border-color: var(--white); }
+          .newsletter-form .newsletter-submit-btn:hover:not(:disabled) { background: var(--green-50); transform: translateY(-1px); }
+          .newsletter-form .newsletter-submit-btn:focus-visible { outline: 2px solid #f9a825; outline-offset: 2px; }
+          .newsletter-form .newsletter-submit-btn:disabled { opacity: 0.78; cursor: not-allowed; transform: none; }
+          .newsletter-helper { margin: 14px auto 0; max-width: 500px; font-size: 0.85rem; line-height: 1.5; color: rgba(251, 249, 245, 0.88); }
+          .newsletter-feedback { margin: 16px auto 0; max-width: 520px; padding: 12px 16px; border-radius: var(--radius-sm); font-size: 0.9rem; line-height: 1.5; text-align: left; }
+          .newsletter-feedback--success { background: #fbf9f5; border: 1px solid #b7dfb9; color: #163b26; }
+          .newsletter-feedback--error { background: #fdecea; border: 1px solid #f5c2c7; color: #7f1d1d; }
+          html.dark .newsletter { background: linear-gradient(135deg, hsl(146 34% 20%) 0%, hsl(150 28% 12%) 100%); border-top: 1px solid hsl(var(--border)); border-bottom: 1px solid hsl(var(--border)); }
+          html.dark .newsletter-form input { background: hsl(var(--background)); border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
+          html.dark .newsletter-form input::placeholder { color: hsl(var(--muted-foreground)); }
+          html.dark .newsletter-form input:focus-visible { border-color: hsl(var(--ring)); box-shadow: 0 0 0 3px hsl(var(--ring) / 0.3); }
+          html.dark .newsletter-form .newsletter-submit-btn { background: hsl(var(--brand-green)); color: hsl(var(--brand-green-foreground)); border-color: hsl(var(--ring)); }
+          html.dark .newsletter-form .newsletter-submit-btn:hover:not(:disabled) { opacity: 0.92; background: hsl(var(--brand-green)); }
+          html.dark .newsletter-feedback--success { background: hsl(var(--card)); border-color: hsl(146 32% 32%); color: hsl(var(--foreground)); }
+          html.dark .newsletter-feedback--error { background: hsl(0 45% 18%); border-color: hsl(0 50% 34%); color: #fecaca; }
           .contact { background: var(--gray-100); }
           #contact { scroll-margin-top: 80px; }
           .contact-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
@@ -800,15 +927,66 @@ export default function About() {
         </section>
 
         {/* Newsletter */}
-        <section className="newsletter">
-          <div className="badge" style={{ background: "rgba(255,255,255,0.18)", color: "white", borderColor: "rgba(255,255,255,0.3)" }}>Stay in the Loop</div>
-          <h2>Marketplace Updates</h2>
-          <p>Stay informed about seasonal produce and FarmConnect platform updates.</p>
-          <form className="newsletter-form" onSubmit={subscribeNewsletter}>
-            <input type="email" placeholder="Your email address" aria-label="Email address" required />
-            <button type="submit" className="btn">Subscribe</button>
-          </form>
-          <p className="newsletter-msg" id="nl-msg"></p>
+        <section className="newsletter" id="newsletter" aria-labelledby="newsletter-heading">
+          <div className="container">
+            <div className="badge" style={{ background: "rgba(255,255,255,0.16)", color: "white", borderColor: "rgba(255,255,255,0.3)" }}>Stay in the Loop</div>
+            <h2 id="newsletter-heading">Marketplace Updates</h2>
+            <p className="newsletter-lead">Stay informed about seasonal produce and FarmConnect platform updates.</p>
+            <form className="newsletter-form" onSubmit={subscribeNewsletter} noValidate>
+              <label htmlFor="nl-email" className="sr-only">
+                Newsletter email address
+              </label>
+              <input
+                id="nl-email"
+                name="newsletterEmail"
+                type="email"
+                autoComplete="email"
+                placeholder="Your email address"
+                maxLength={254}
+                required
+                aria-required="true"
+                aria-invalid={Boolean(newsletterError)}
+                aria-describedby={newsletterFeedback.type === "error" ? "nl-desc nl-msg" : "nl-desc"}
+                value={newsletterEmail}
+                disabled={isSubmittingNewsletter}
+                onChange={(e) => handleNewsletterEmailChange(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn newsletter-submit-btn"
+                disabled={isSubmittingNewsletter}
+                aria-busy={isSubmittingNewsletter}
+              >
+                {isSubmittingNewsletter && (
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                )}
+                <span>{isSubmittingNewsletter ? "Subscribing..." : "Subscribe"}</span>
+              </button>
+            </form>
+            <p id="nl-desc" className="newsletter-helper">
+              Enter your email address to receive a confirmation link for FarmConnect updates. You can unsubscribe at any time.
+            </p>
+            {newsletterFeedback.type === "success" && (
+              <div
+                id="nl-msg"
+                role="status"
+                aria-live="polite"
+                className="newsletter-feedback newsletter-feedback--success"
+              >
+                {newsletterFeedback.message}
+              </div>
+            )}
+            {newsletterFeedback.type === "error" && (
+              <div
+                id="nl-msg"
+                role="alert"
+                aria-live="assertive"
+                className="newsletter-feedback newsletter-feedback--error"
+              >
+                {newsletterFeedback.message}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Contact */}

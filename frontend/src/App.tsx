@@ -45,6 +45,8 @@ const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const About = lazy(() => import("./pages/About"));
+const NewsletterConfirmPage = lazy(() => import("./pages/NewsletterConfirmPage"));
+const NewsletterUnsubscribePage = lazy(() => import("./pages/NewsletterUnsubscribePage"));
 
 const queryClient = new QueryClient();
 
@@ -78,6 +80,8 @@ const App = () => (
                   <Route path="/password-reset" element={<PasswordResetRequestPage />} />
                   <Route path="/password-reset/confirm/:uidb64/:token" element={<PasswordResetConfirmPage />} />
                   <Route path="/about" element={<About />} />
+                  <Route path="/newsletter/confirm" element={<NewsletterConfirmPage />} />
+                  <Route path="/newsletter/unsubscribe" element={<NewsletterUnsubscribePage />} />
                   <Route path="/customer" element={<RoleProtectedRoute role="customer" />}>
                     <Route index element={<CustomerDashboard />} />
                     <Route path="orders" element={<CustomerOrders />} />

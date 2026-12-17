@@ -23,7 +23,7 @@
 | `reviews` | `0001_initial` | Creates `PlatformTestimonial` and `ProductReview` with uniqueness constraints |
 | `reviews` | `0002_alter_productreview_customer_and_more` | Changes `ProductReview.customer` & `ProductReview.product` `on_delete` to `PROTECT` (`sqlmigrate` is SQL no-op; dev DB only) |
 | `communications` | `0001_initial` | Additive migration creating `ContactEnquiry` (`FC-032A`; applied to both `farmconnect_dev` and production `farmconnect_db`) |
-| `communications` | `0002_newslettersubscriber` | Additive, reversible migration creating `NewsletterSubscriber` with case-insensitive `Lower('email')` uniqueness, partial confirmation token uniqueness, and 6 lifecycle `CheckConstraint`s (`FC-032B2`/`FC-032B2A`; backed up, applied & UAT-verified in `farmconnect_dev` during `FC-032B5`/`FC-032B6`; **NOT yet applied to production `farmconnect-db`**) |
+| `communications` | `0002_newslettersubscriber` | Additive, reversible migration creating `NewsletterSubscriber` with case-insensitive `Lower('email')` uniqueness, partial confirmation token uniqueness, and 6 lifecycle `CheckConstraint`s (`FC-032B2`–`FC-032B8`; applied in `farmconnect_dev` during `FC-032B5` and **applied to production `farmconnect_db` on 17 December 2026** for release `e7415a850a65c9ec261ff67365d4b23915f38bb4` after verified backup `/home/farm-connect/backups/farmconnect_prod_pre_e7415a8_20261217_1016.dump`; live production UAT Stages A–C passed) |
 
 Current status: `makemigrations --check --dry-run` reports **No changes detected**.
 
@@ -52,4 +52,15 @@ Current status: `makemigrations --check --dry-run` reports **No changes detected
 - **Pre-Migration Backup**: Take a `pg_dump` backup of `farmconnect-db` before any destructive or data-altering production migration.
 - **Rollback**: Use `python manage.py migrate <app> <previous_migration_name>` only if the migration is reversible; restore from `pg_dump` if data was transformed irreversibly.
 - **Never** run `docker compose down -v` or delete `postgres_data`.
+
+## 4. Verified Production Migration Record — FC-032B (`2026-12-17`)
+
+- **Production URL**: `https://farmconnect.hpc.ac.zw`
+- **Release SHA**: `e7415a850a65c9ec261ff67365d4b23915f38bb4`
+- **Migration Applied**: `communications.0002_newslettersubscriber` on `farmconnect_db` (all 6 check constraints and 2 custom unique indexes verified)
+- **Pre-Migration Backup**: `/home/farm-connect/backups/farmconnect_prod_pre_e7415a8_20261217_1016.dump` (`121,487` bytes, `chmod 600`, `pg_restore --list` verified `245` TOC items)
+- **Backup SHA-256**: `da626d67c747996256549de9b0611f66503fa72417bc798c0258e59b3f597320`
+- **Active Production Images**: Backend `6e14ca2edc82` (`farmconnect-backend`), Frontend `a0e4a21f1e07` (`farmconnect-frontend`); `farmconnect-db` and `farmconnect-nginx` untouched
+- **Preserved Rollback Image Tags**: `farm-connect-backend:rollback-919c2a4` (`ec4120680ebe`), `farm-connect-frontend:rollback-20ba6e6` (`3b76139ea0a5`)
+- **Post-Migration Verification**: Live production UAT Stages A (`PASS`), B (`PASS 10/10`), and C (`PASS 12/12`) verified the full `pending` → `confirmed` → `unsubscribed` lifecycle for one controlled UAT identity (preserved in `unsubscribed` state) with existing table counts unchanged (`6` contact enquiries, `38` users, `27` products, `9` orders).
 

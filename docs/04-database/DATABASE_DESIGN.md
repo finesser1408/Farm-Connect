@@ -22,6 +22,7 @@ erDiagram
     products_product ||--o{ reviews_productreview : "has (reviews)"
     users_user ||--o{ users_adminauditlog : "performs (admin_audit_logs)"
     users_user ||--o{ communications_contactenquiry : "submits (contact_enquiries)"
+    users_user ||--o{ communications_newslettersubscriber : "subscribes (newsletter_subscriptions)"
 ```
 
 ---
@@ -150,22 +151,22 @@ Inherits `AbstractUser` (`id` BigAutoField PK, `password`, `last_login`, `is_sup
 - `updated_at`: `DateTimeField(auto_now=True)`
 - Ordering: `('-created_at',)`. *(Note: No data-retention period or hard-delete restriction is applied because no organisational retention policy has been defined yet.)*
 
-### `communications_newslettersubscriber` ([backend/communications/models.py](../../backend/communications/models.py)) — FC-032B2–B6 *(Applied in `farmconnect_dev` — Not Yet Applied to Production)*
+### `communications_newslettersubscriber` ([backend/communications/models.py](../../backend/communications/models.py)) — FC-032B *(Implemented, deployed, and production UAT verified on `farmconnect_db` & `farmconnect_dev` — `2026-12-17`, release `e7415a850a65c9ec261ff67365d4b23915f38bb4`)*
 - `id`: `BigAutoField` PK
 - `user_id`: `ForeignKey(User, on_delete=SET_NULL, null=True, blank=True, related_name='newsletter_subscriptions')`
 - `email`: `EmailField(max_length=254, unique=True)` (normalized to trimmed lowercase)
 - `status`: `CharField(max_length=20, choices=['pending','confirmed','unsubscribed'], default='pending', db_index=True)`
-- `confirmation_token_hash`: `CharField(max_length=64, blank=True, default='')` (domain-separated SHA-256 hex digest; indexed via partial unique index `uniq_newsletter_confirm_token_hash` when non-empty; cleared on confirm/unsubscribe/expiry)
-- `confirmation_expires_at`: `DateTimeField(null=True, blank=True, db_index=True)` (24-hour TTL)
+- `confirmation_token_hash`: `CharField(max_length=64, blank=True, default='')` (domain-separated SHA-256 hex digest; indexed via partial unique index `uniq_newsletter_confirm_token_hash` when non-empty; cleared on confirm/unsubscribe/expiry — verified cleared after live production confirmation)
+- `confirmation_expires_at`: `DateTimeField(null=True, blank=True, db_index=True)` (24-hour TTL; verified cleared after live production confirmation)
 - `confirmation_sent_at`: `DateTimeField(null=True, blank=True)`
 - `confirmation_email_status`: `CharField(max_length=20, choices=['pending','sent','failed'], default='pending', db_index=True)`
 - `confirmation_email_error`: `CharField(max_length=255, blank=True, default='')`
-- `unsubscribe_token_hash`: `CharField(max_length=64, unique=True)` (domain-separated SHA-256 hex digest)
+- `unsubscribe_token_hash`: `CharField(max_length=64, unique=True)` (domain-separated SHA-256 hex digest; verified retained across `confirmed` and `unsubscribed` states)
 - `confirmed_at`: `DateTimeField(null=True, blank=True)` (strictly `NULL` unless `status='confirmed'`)
 - `unsubscribed_at`: `DateTimeField(null=True, blank=True)` (strictly non-null when `status='unsubscribed'`)
 - `source`: `CharField(max_length=50, blank=True, default='about_page')`
 - `created_at`, `updated_at`: `DateTimeField`
-- Constraints: `uniq_newsletter_subscriber_lower_email` (`UniqueConstraint(Lower('email'))`), `uniq_newsletter_confirm_token_hash` (partial unique when non-empty), `chk_newsletter_valid_status`, `chk_newsletter_nonempty_unsub_token`, `chk_newsletter_confirm_token_expiry_pair`, `chk_newsletter_confirmed_state`, `chk_newsletter_unsubscribed_state`, and `chk_newsletter_pending_state`. Ordering: `('-created_at',)`. *(No automatic retention or deletion policy applied.)*
+- Constraints: `uniq_newsletter_subscriber_lower_email` (`UniqueConstraint(Lower('email'))`), `uniq_newsletter_confirm_token_hash` (partial unique when non-empty), `chk_newsletter_valid_status`, `chk_newsletter_nonempty_unsub_token`, `chk_newsletter_confirm_token_expiry_pair`, `chk_newsletter_confirmed_state`, `chk_newsletter_unsubscribed_state`, and `chk_newsletter_pending_state`. Ordering: `('-created_at',)`. *(No automatic retention or deletion policy applied. Production UAT on 17 December 2026 verified the full `pending` → `confirmed` → `unsubscribed` lifecycle; one controlled UAT record remains preserved in `unsubscribed` state.)*
 
 ---
 
@@ -181,5 +182,5 @@ Inherits `AbstractUser` (`id` BigAutoField PK, `password`, `last_login`, `is_sup
 
 - **Current Indexes**: Django default PK indexes, `unique` indexes (`users_user.email`, `products_category.slug`, `products_product.slug`, `orders_cartitem(cart_id, product_id)`), and FK indexes.
 - **Proposed Future Indexes**: Index on `products_product(is_available, created_at)` and `users_farmerprofile(location)` if catalog size grows significantly.
-- **Backups**: Production PostgreSQL data lives in Docker volume `postgres_data`; automated `pg_dump` backup schedule is **Not yet verified**.
+- **Backups**: Production PostgreSQL data lives in Docker volume `postgres_data`. Verified manual pre-deployment `pg_dump` backups are created before production migrations (most recently `/home/farm-connect/backups/farmconnect_prod_pre_e7415a8_20261217_1016.dump`, SHA-256 `da626d67c747996256549de9b0611f66503fa72417bc798c0258e59b3f597320`); an automated recurring backup schedule is **Not yet verified**.
 
